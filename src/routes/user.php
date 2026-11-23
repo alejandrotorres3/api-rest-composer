@@ -1,14 +1,33 @@
 <?php
-use App\controllers\userController;
-use App\config\responseHTTP;
 
-$method = strtolower($_SERVER['REQUEST_METHOD']); //capturamos el metodo que se envia
-$route = $_GET['route']; //capturamos la ruta
-$params = explode('/', $route); // hacemos un explode de route ya que si nos envian user/correo/clave tendriamos un array
-$data = json_decode(file_get_contents("php://input"),true); //contendra la data que enviemos por cualquier metodo excepto el get, array asociativo
-$headers = getallheaders(); //capturando todas las cabeceras que nos envian
+use App\controllers\userController; //cargando del nombre de espacios controllers la clase userController
+use App\config\responseHTTP; //cargando del nombre de espacios config la clase responseHTTP
 
-$app = new userController($method,$route,$params,$data,$headers); //instancia clase user controlador
-$app->post('user/'); //llamada al metodo post con la ruta al recurso (registrar usuario)
+$method = strtolower($_SERVER['REQUEST_METHOD']); //capturando el metodo de la peticion y lo convertimos en minusculas
+$data = json_decode(file_get_contents('php://input'), true); //capturando los datos enviados en el body de la peticion y decodificandolos a un array asociativo
+$route = $_GET['route']; //capturando la ruta de la peticion
+$params = explode('/', $_GET['route']); //capturando los parametros enviados en la ruta de la peticion y separandolos en un array
+$headers = getallheaders(); //capturando las cabeceras de la peticion
 
-echo json_encode(responseHTTP::status404()); //imprimimos un error en caso de no encontrar la ruta
+//print_r($headers);
+$user = new userController($method, $route, $params, $data, $headers); //instancia de la clase userController
+
+//CRUD USER
+switch($method){
+    case 'post':
+        $user->post('user/'); //llamando al metodo post de userController (registrar usuario)
+        echo json_encode(responseHTTP::status404()); //si la ruta no coincide con user/
+        break;
+    case 'get':
+        echo json_encode(responseHTTP::status200('Metodo GET no implementado!')); //llamando a la clase responseHTTP y al metodo estatico status200
+        break;
+    case 'put':
+        echo json_encode(responseHTTP::status200('Metodo PUT no implementado!')); //llamando a la clase responseHTTP y al metodo estatico status200
+        break;
+    case 'delete':
+        echo json_encode(responseHTTP::status200('Metodo DELETE no implementado!')); //llamando a la clase responseHTTP y al metodo estatico status200
+        break;
+    default:
+        echo json_encode(responseHTTP::status404('Metodo no permitido!')); //llamando a la clase responseHTTP y al metodo estatico status404
+        break;
+}
