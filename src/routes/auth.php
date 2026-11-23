@@ -1,6 +1,4 @@
 <?php
-//Hasta la pagina 24 del manual este recurso solo se usa para PRUEBAS de la clase Security y la conexion.
-//(El login con getLogin() se construye despues de la pagina 24)
 use App\config\Security;
 use App\db\connectionDB;
 //echo "Hemos llegado al recurso AUTH";

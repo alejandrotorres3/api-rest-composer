@@ -15,7 +15,7 @@ if(isset($_GET['route'])){
     if(!in_array($url[0], $lista)){
         //echo "LA ruta no existe";
         echo json_encode(responseHTTP::status400());
-        //error_log('Esto es una prueba de un error'); //prueba del manual para el php-error.log
+        //error_log('Esto es una prueba de un error');
         //header('HTTP/1.1 404 Not Found');
         exit; //finalizamos la ejecución
     }
