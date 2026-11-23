@@ -80,12 +80,6 @@ DROP PROCEDURE IF EXISTS sp_registrar_usuario;
 DROP PROCEDURE IF EXISTS sp_eliminar_usuario;
 
 
--- Elimina un usuario por su id
-CREATE PROCEDURE sp_eliminar_usuario(IN p_usuario_id INT)
-BEGIN
-    DELETE FROM usuarios WHERE usuario_id = p_usuario_id;
-END$$
-
 DELIMITER $$
 
 -- Verifica si ya existe un usuario con ese nombre de usuario
@@ -115,6 +109,12 @@ BEGIN
     VALUES (p_rol_id, p_cliente_id, p_nombre_usuario, p_nombre_completo, p_correo, p_contrasena_hash, p_fecha_creacion);
 
     SELECT LAST_INSERT_ID() AS usuario_id;
+END$$
+
+-- Elimina un usuario por su id
+CREATE PROCEDURE sp_eliminar_usuario(IN p_usuario_id INT)
+BEGIN
+    DELETE FROM usuarios WHERE usuario_id = p_usuario_id;
 END$$
 
 DELIMITER ;
