@@ -1,0 +1,14 @@
+# .htaccess de RAIZ: oculta la estructura de carpetas del proyecto
+Options All -Indexes
+
+# prevenir acceso al archivo .htaccess
+<files .htaccess>
+order allow,deny
+deny from all
+</files>
+
+# prevenir acceso a las variables de entorno y archivos de composer
+<FilesMatch "^(\.env|composer\.json|composer\.lock)$">
+order allow,deny
+deny from all
+</FilesMatch>

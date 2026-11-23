@@ -1,0 +1,20 @@
+# Activar el motor de reescritura (mod_rewrite de Apache) para crear URL amigables
+RewriteEngine On
+
+# All: activa todas las opciones / -Indexes: evita que se liste el contenido de las carpetas
+Options All -Indexes
+
+# prevenir acceso al archivo .htaccess
+<files .htaccess>
+order allow,deny
+deny from all
+</files>
+
+# camuflar archivos PHP como NAS, se puede ocultar la version de php tambien, etc.
+# (desactivado con #, igual que en el manual)
+# AddType application/x-httpd-php .nas
+
+# URL amigable con un solo parametro
+# Ejemplo: /user/  ->  index.php?route=user/
+# [QSA] conserva los parametros adicionales de la URL
+RewriteRule ^([0-9a-zA-Z-_@./]+)$ index.php?route=$1 [QSA]

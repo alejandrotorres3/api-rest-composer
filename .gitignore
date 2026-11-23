@@ -1,0 +1,4 @@
+/vendor/
+.env
+src/logs/*.log
+!src/logs/.gitkeep
