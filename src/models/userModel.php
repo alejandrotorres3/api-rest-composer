@@ -14,9 +14,11 @@ class userModel extends connectionDB{
     private static $clave;
     private static $confirmaClave;
     private static $fecha;
+    private static $usuario_id;
 
     //constructor
     public function __construct(array $data){
+        self::$usuario_id = $data['usuario_id'] ?? null;
         self::$nombre_usuario = $data['nombre_usuario'];
         self::$nombre_completo = $data['nombre_completo'];
         self::$correo = $data['correo'];
@@ -26,6 +28,7 @@ class userModel extends connectionDB{
         self::$confirmaClave = $data['confirmaClave'];
     }
     //metodos gets
+    final public static function getUsuarioId(){return self::$usuario_id;}
     final public static function getNombreUsuario(){return self::$nombre_usuario;}
     final public static function getNombreCompleto(){return self::$nombre_completo;}
     final public static function getCorreo(){return self::$correo;}
@@ -35,6 +38,7 @@ class userModel extends connectionDB{
     final public static function getConfirmaClave(){return self::$confirmaClave;}
     final public static function getFecha(){return self::$fecha;}
     //metodos set
+    final public static function setUsuarioId($usuario_id){self::$usuario_id = $usuario_id;}
     final public static function setNombreUsuario($nombre_usuario){self::$nombre_usuario = $nombre_usuario;}
     final public static function setNombreCompleto($nombre_completo){self::$nombre_completo = $nombre_completo;}
     final public static function setCorreo($correo){self::$correo = $correo;}
@@ -80,6 +84,26 @@ class userModel extends connectionDB{
                 error_log('userModel::post -> '.$e);
                 die(json_encode(responseHTTP::status500()));
             }
+        }
+    }
+        //metodo para eliminar un usuario
+    final public static function UserDelete(){
+        try{
+            $con = self::getConnection();
+            $query = "CALL sp_eliminar_usuario(:usuario_id)";
+            $stmt = $con->prepare($query);
+            $stmt->execute([
+                ':usuario_id' => self::getUsuarioId()
+            ]);
+
+            if($stmt->rowCount() > 0){ //resp SGBD = 1
+                return responseHTTP::status201("El usuario fue registrado exitosamente!");
+            }else{
+                return responseHTTP::status200("El usuario no se registro por favor verifique!");
+            }
+        }catch(\PDOException $e){
+            error_log('Error en el userModel: '.$e);
+            die(json_encode(responseHTTP::status500("Hubo un error al almacenar el registro verificar!")));
         }
     }
 }

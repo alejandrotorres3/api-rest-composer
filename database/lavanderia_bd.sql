@@ -77,6 +77,14 @@ ON DUPLICATE KEY UPDATE nombre = VALUES(nombre);
 DROP PROCEDURE IF EXISTS sp_consultar_usuario_nombre;
 DROP PROCEDURE IF EXISTS sp_consultar_usuario_correo;
 DROP PROCEDURE IF EXISTS sp_registrar_usuario;
+DROP PROCEDURE IF EXISTS sp_eliminar_usuario;
+
+
+-- Elimina un usuario por su id
+CREATE PROCEDURE sp_eliminar_usuario(IN p_usuario_id INT)
+BEGIN
+    DELETE FROM usuarios WHERE usuario_id = p_usuario_id;
+END$$
 
 DELIMITER $$
 
