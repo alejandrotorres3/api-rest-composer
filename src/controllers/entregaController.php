@@ -128,4 +128,24 @@ class entregaController{
             exit;
         }
     }
+
+    //GET entrega/{id}/imprimir/ -> Formato de impresion 2 en HTML (igual que el Imprimir de P06)
+    final public function getImprimir(){
+        if($this->method == 'get' && preg_match('#^entrega/([0-9]+)/imprimir/$#', $this->route, $coincide)){
+            $usuario = accesoRol::validar($this->headers, [accesoRol::CONDUCTOR, accesoRol::SUPERVISOR, accesoRol::ADMINISTRADOR]);
+            $conductor_id = self::conductorDelToken($usuario);
+            $res = entregaModel::getBoleta($coincide[1], $conductor_id); //mismas reglas que ver la boleta
+            if($res['status'] !== 'OK'){
+                echo json_encode($res);
+                exit;
+            }
+            $filas = $res['data'];
+            $boleta = $filas[0]; //datos del encabezado (se repiten en cada fila)
+            $firma = entregaModel::firma((int)$coincide[1]);
+            header('Content-Type: text/html; charset=utf-8');
+            http_response_code(200);
+            require dirname(__DIR__).'/views/boleta_entrega.php';
+            exit;
+        }
+    }
 }

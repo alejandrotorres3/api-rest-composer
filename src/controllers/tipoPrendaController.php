@@ -16,6 +16,7 @@ class tipoPrendaController{
     private static $validar_numero = '/^[1-9][0-9]*$/'; //ids mayores a 0
     private static $validar_texto = '/^[a-zA-ZáéíóúÁÉÍÓÚñÑ ]+$/u'; //nombre de la prenda (letras y espacios)
     private static $validar_peso = '/^[0-9]+(\.[0-9]{1,3})?$/'; //peso con hasta 3 decimales
+    private static $validar_decimal = '/^[0-9]+(\.[0-9]{1,2})?$/'; //tarifa con hasta 2 decimales
 
     public function __construct($method,$route,$params,$data,$headers){
         $this->method = $method;
@@ -36,6 +37,10 @@ class tipoPrendaController{
             echo json_encode(responseHTTP::status400('El peso_promedio_kg debe ser un numero mayor a 0 (maximo 3 decimales).'));
         } else if (mb_strlen($d['tratamiento'] ?? '') > 100) {
             echo json_encode(responseHTTP::status400('El tratamiento no puede pasar de 100 caracteres.'));
+            //la tarifa especial por pieza es opcional, pero si viene debe ser mayor a 0
+        } else if (isset($d['tarifa_especial']) && $d['tarifa_especial'] !== '' && $d['tarifa_especial'] !== null &&
+                   (!preg_match(self::$validar_decimal, (string)$d['tarifa_especial']) || $d['tarifa_especial'] <= 0)) {
+            echo json_encode(responseHTTP::status400('La tarifa_especial debe ser un numero mayor a 0 (maximo 2 decimales) o ir vacia.'));
         } else {
             return true;
         }

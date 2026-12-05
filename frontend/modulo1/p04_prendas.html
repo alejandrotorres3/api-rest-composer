@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P04 Catálogo de prendas</title>
+<!-- usamos los mismos estilos del Modulo 2 -->
+<link rel="stylesheet" href="../modulo2/estilos.css">
+<style>td .btn{padding:5px 10px;font-size:13px}</style>
+</head>
+<body>
+<header></header>
+<main>
+  <div class="botones" style="justify-content:flex-start;margin-top:0">
+    <a href="index.html"><button class="btn sec" type="button">← Menú</button></a>
+  </div>
+  <h2>P04 · Catálogo de prendas</h2>
+  <div id="msg" class="mensaje"></div>
+
+  <div id="contenido" class="oculto">
+    <form id="frm" class="tarjeta">
+      <h3 id="titulo" style="margin-top:0">Nueva prenda</h3>
+      <input type="hidden" id="tipo_prenda_id">
+      <div class="rejilla">
+        <div><label for="nombre">Tipo de prenda</label><input id="nombre" maxlength="50" placeholder="Ej: Cortina"></div>
+        <div><label for="peso">Peso promedio (kg)</label><input id="peso" type="number" min="0.001" step="0.001"></div>
+        <div><label for="tarifa">Tarifa especial por pieza (L, opcional)</label><input id="tarifa" type="number" min="0.01" step="0.01"></div>
+      </div>
+      <label for="tratamiento" style="margin-top:10px">Tratamiento requerido</label>
+      <input id="tratamiento" maxlength="100" placeholder="Ej: Lavado en frío y planchado">
+      <div class="botones">
+        <button class="btn sec" id="btnCancelar" type="button">Cancelar</button>
+        <button class="btn" type="submit">Guardar</button>
+      </div>
+    </form>
+
+    <!-- Lista de prendas activas -->
+    <div class="tarjeta">
+      <table>
+        <thead><tr><th>Tipo de prenda</th><th class="n">Peso promedio (kg)</th><th>Tratamiento</th><th class="n">Tarifa especial</th><th></th></tr></thead>
+        <tbody id="tblPrendas"><tr><td colspan="5" class="vacio">Cargando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<!-- funciones compartidas (Sesion, api, encabezado) del Modulo 2 -->
+<script src="../modulo2/app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const msg = $('msg');
+const lempiras = n => 'L ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let prendas = [];
+
+async function iniciar(){
+  // si no hay sesion lo mandamos al login
+  if(!Sesion.token || !Sesion.usuario){ location.href = '../modulo2/index.html'; return; }
+  encabezado('Catálogo de prendas');
+  // solo el administrador
+  if(Sesion.usuario.rol_id !== 1){
+    mostrarMensaje(msg, 'error', 'Solo el administrador puede gestionar el catálogo de prendas.');
+    return;
+  }
+  $('contenido').classList.remove('oculto');
+  cargar();
+}
+
+// GET tipo_prenda/ -> prendas activas
+async function cargar(){
+  try{
+    const r = await api('tipo_prenda/');
+    prendas = r.data;
+    $('tblPrendas').innerHTML = prendas.length ? prendas.map(p => `
+      <tr>
+        <td>${esc(p.nombre)}</td>
+        <td class="n">${p.peso_promedio_kg}</td>
+        <td>${esc(p.tratamiento || '')}</td>
+        <td class="n">${p.tarifa_especial ? lempiras(p.tarifa_especial) : '—'}</td>
+        <td style="white-space:nowrap">
+          <button class="btn sec" type="button" onclick="editar(${p.tipo_prenda_id})">Editar</button>
+          <button class="btn peligro" type="button" onclick="eliminar(${p.tipo_prenda_id})">Eliminar</button>
+        </td>
+      </tr>`).join('') : '<tr><td colspan="5" class="vacio">No hay prendas registradas</td></tr>';
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+// formulario listo para una prenda nueva
+function limpiar(){
+  $('frm').reset();
+  $('tipo_prenda_id').value = '';
+  $('titulo').textContent = 'Nueva prenda';
+}
+$('btnCancelar').onclick = () => { limpiar(); msg.className = 'mensaje'; };
+
+// pasa la prenda al formulario
+function editar(id){
+  const p = prendas.find(x => x.tipo_prenda_id == id);
+  if(!p) return;
+  $('tipo_prenda_id').value = p.tipo_prenda_id;
+  $('nombre').value = p.nombre;
+  $('peso').value = p.peso_promedio_kg;
+  $('tratamiento').value = p.tratamiento || '';
+  $('tarifa').value = p.tarifa_especial || '';
+  $('titulo').textContent = 'Editar prenda: ' + p.nombre;
+  window.scrollTo(0, 0);
+}
+
+// POST tipo_prenda/ (nueva) o PUT tipo_prenda/ (editar)
+$('frm').onsubmit = async ev => {
+  ev.preventDefault();
+  if($('nombre').value.trim() === '' || $('peso').value === ''){ mostrarMensaje(msg, 'error', 'El tipo de prenda y el peso promedio son obligatorios.'); return; }
+  if(Number($('peso').value) <= 0){ mostrarMensaje(msg, 'error', 'El peso promedio debe ser mayor que cero.'); return; }
+  const datos = {
+    nombre: $('nombre').value.trim(),
+    peso_promedio_kg: $('peso').value,
+    tratamiento: $('tratamiento').value.trim(),
+    tarifa_especial: $('tarifa').value //vacio = sin tarifa especial
+  };
+  try{
+    const id = $('tipo_prenda_id').value;
+    const r = id
+      ? await api('tipo_prenda/', { method: 'PUT', body: { ...datos, tipo_prenda_id: id } })
+      : await api('tipo_prenda/', { method: 'POST', body: datos });
+    mostrarMensaje(msg, 'ok', r.message);
+    limpiar();
+    cargar();
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+};
+
+// DELETE tipo_prenda/ -> no borra, desactiva (regla 6)
+async function eliminar(id){
+  if(!confirm('La prenda no se borra, se desactiva y deja de aparecer en el catálogo. Así se conserva el historial.\n\n¿Desea continuar?')) return;
+  try{
+    const r = await api('tipo_prenda/', { method: 'DELETE', body: { tipo_prenda_id: id } });
+    mostrarMensaje(msg, 'ok', r.message);
+    cargar();
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+iniciar();
+</script>
+</body>
+</html>

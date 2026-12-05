@@ -3,6 +3,7 @@
 namespace App\models;
 
 use App\db\connectionDB;
+use App\db\sql;
 use App\config\responseHTTP;
 
 //MODULO 4 - CU13 Registrar entrega: tablas boletas_entrega y detalle_entrega
@@ -75,6 +76,14 @@ class entregaModel extends connectionDB{
             }
             return self::errorBD($e, 'post');
         }
+    }
+
+    //firma de la boleta de entrega como data URI (para el formato de impresion 2), o null
+    final public static function firma(int $boleta_ent_id){
+        $filas = sql::consultar('CALL sp_obtener_firma_entrega(:id)', [':id' => $boleta_ent_id]);
+        $bin = $filas[0]['firma_cliente'] ?? null;
+        if(empty($bin)){ return null; }
+        return 'data:image/png;base64,'.base64_encode($bin);
     }
 
     //GET entrega/{id}/ -> boleta de entrega con su comparacion (para ver o imprimir)

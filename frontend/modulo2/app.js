@@ -54,6 +54,19 @@ function claseEstado(estado){
   return { 'Pendiente de firma':'pendiente', 'Firmada':'firmada', 'Anulada':'anulada' }[estado] || '';
 }
 
+// abre cualquier formato de impresion del API (ej: factura/{id}/imprimir/) en otra pestaña
+// se usa en P11 y P13 (factura); funciona igual que imprimirBoleta de abajo
+async function imprimirFormato(ruta){
+  const ventana = window.open('', '_blank');
+  try{
+    const html = await api(ruta, { html: true });
+    ventana.location.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  }catch(e){
+    ventana.close();
+    alert(e.message);
+  }
+}
+
 // CU08: pide el formato con el token y lo abre en otra pestaña para imprimir o guardar como PDF
 async function imprimirBoleta(id){
   const ventana = window.open('', '_blank');

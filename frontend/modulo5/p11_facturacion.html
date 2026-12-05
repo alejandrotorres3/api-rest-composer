@@ -41,7 +41,10 @@
       <table style="margin-top:10px;max-width:340px;margin-left:auto">
         <tbody id="tblTotales"></tbody>
       </table>
-      <div class="botones"><button class="btn sec" id="btnExportar" type="button">Exportar detalle</button></div>
+      <div class="botones">
+        <button class="btn sec" id="btnExportar" type="button">Exportar detalle</button>
+        <button class="btn" id="btnImprimir" type="button">Imprimir factura</button>
+      </div>
     </div>
   </div>
 </main>
@@ -144,6 +147,9 @@ async function mostrarFactura(id){
     $('cajaFactura').classList.remove('oculto');
   }catch(e){ mostrarMensaje(msg, 'error', e.message); }
 }
+
+// Imprimir factura: Formato de impresion 3 (GET facturacion/{id}/imprimir/)
+$('btnImprimir').onclick = () => { if(facturaActual) imprimirFormato('facturacion/' + facturaActual.f.factura_id + '/imprimir/'); };
 
 // Exportar detalle: archivo CSV que se abre en Excel
 $('btnExportar').onclick = () => {

@@ -12,6 +12,7 @@ $app = new indicadorController($method, $route, $headers);
 
 switch($method){
     case 'get':
+        $app->getMenu('indicadores/menu/');   //4 indicadores rapidos del menu P02
         $app->getIndicadores('indicadores/'); //?cliente_id=&fecha_inicio=&fecha_fin=
         break;
     default:

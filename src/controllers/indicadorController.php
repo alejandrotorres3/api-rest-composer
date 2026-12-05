@@ -12,6 +12,9 @@ class indicadorController{
     private $headers;
 
     private static $validar_numero = '/^[1-9][0-9]*$/'; //ids mayores a 0
+    //roles internos que ven los indicadores del menu (el cliente no tiene menu)
+    const PLANTA = 3;
+    const FACTURACION = 5;
 
     public function __construct($method,$route,$headers){
         $this->method = $method;
@@ -23,6 +26,16 @@ class indicadorController{
     private static function validarFecha($fecha){
         $f = \DateTime::createFromFormat('Y-m-d', (string)$fecha);
         return $f && $f->format('Y-m-d') === $fecha;
+    }
+
+    //GET indicadores/menu/ -> recolecciones de hoy, lotes en proceso, entregas pendientes y reclamos abiertos
+    final public function getMenu($endpoint){
+        if($this->method == 'get' && $endpoint == $this->route){
+            accesoRol::validar($this->headers, [accesoRol::ADMINISTRADOR, accesoRol::CONDUCTOR, self::PLANTA,
+                                                accesoRol::SUPERVISOR, self::FACTURACION]);
+            echo json_encode(indicadorModel::getMenu());
+            exit;
+        }
     }
 
     //GET indicadores/?cliente_id=1&fecha_inicio=2026-10-01&fecha_fin=2026-10-31

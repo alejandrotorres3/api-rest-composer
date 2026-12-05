@@ -15,6 +15,7 @@ switch($method){
     case 'get':
         $app->getFacturas('portal/');                       //facturas del periodo (?fecha_inicio=&fecha_fin=)
         $app->getFactura("portal/" . ($params[1] ?? '') . "/"); //detalle de una factura
+        $app->getImprimir(); //portal/{id}/imprimir/ -> formato de impresion 3
         break;
     default:
         echo json_encode(responseHTTP::status404('Metodo no permitido!'));

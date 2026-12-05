@@ -92,6 +92,7 @@ CREATE TABLE tipos_prenda (
     nombre            VARCHAR(50)   NOT NULL,
     peso_promedio_kg  DECIMAL(6,3)  NOT NULL,
     tratamiento       VARCHAR(100)  NULL,
+    tarifa_especial   DECIMAL(10,2) NULL,     -- tarifa especial por pieza (opcional, pantalla P04)
     activo            TINYINT(1)    NOT NULL DEFAULT 1,
     PRIMARY KEY (tipo_prenda_id),
     UNIQUE KEY uq_tipos_prenda_nombre (nombre)
@@ -257,9 +258,28 @@ CREATE TABLE maquinas (
     codigo_maquina  VARCHAR(30)    NOT NULL,
     nombre          VARCHAR(100)   NOT NULL,
     capacidad_kg    DECIMAL(10,2)  NOT NULL DEFAULT 0.00,
-    estado          VARCHAR(30)    NOT NULL DEFAULT 'disponible',
+    estado          VARCHAR(30)    NOT NULL DEFAULT 'disponible', -- disponible, en_uso o en_mantenimiento
+    horas_uso          DECIMAL(10,2) NOT NULL DEFAULT 0.00,   -- horas trabajadas desde el ultimo mantenimiento
+    limite_horas_mant  DECIMAL(10,2) NOT NULL DEFAULT 200.00, -- al llegar a este limite pasa a mantenimiento (regla 4)
     PRIMARY KEY (maquina_id),
     UNIQUE KEY uq_maquinas_codigo (codigo_maquina)
+) ENGINE=InnoDB;
+
+-- Mantenimientos de las maquinas (diccionario de datos, Modulo 5)
+-- El DELETE no borra: pasa el estado a Cancelado
+CREATE TABLE mantenimientos (
+    mantenimiento_id      INT            NOT NULL AUTO_INCREMENT,
+    maquina_id            INT            NOT NULL,
+    tipo                  VARCHAR(15)    NOT NULL,                     -- Preventivo o Correctivo
+    fecha_programada      DATE           NOT NULL,
+    fecha_realizada       DATE           NULL,
+    horas_uso_al_momento  DECIMAL(10,2)  NULL,
+    descripcion           VARCHAR(255)   NOT NULL,
+    responsable           VARCHAR(100)   NULL,
+    estado                VARCHAR(15)    NOT NULL DEFAULT 'Programado', -- Programado, Realizado o Cancelado
+    PRIMARY KEY (mantenimiento_id),
+    KEY idx_mantenimientos_maquina (maquina_id),
+    CONSTRAINT fk_mantenimientos_maquinas FOREIGN KEY (maquina_id) REFERENCES maquinas (maquina_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE lotes_lavado (
@@ -273,6 +293,10 @@ CREATE TABLE lotes_lavado (
     costo_total          DECIMAL(10,2)  NOT NULL DEFAULT 0.00,
     fecha_inicio         DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_fin            DATETIME       NULL,
+    programa             VARCHAR(50)    NULL,   -- programa de lavado (pantalla P07)
+    duracion_min         INT            NULL,   -- duracion del ciclo en minutos
+    quimicos_cantidad    DECIMAL(10,2)  NULL,   -- cantidad de quimicos usados
+    quimicos_unidad      VARCHAR(5)     NULL,   -- ml, l o g
     PRIMARY KEY (lote_id),
     UNIQUE KEY uq_lotes_codigo (codigo_lote),
     CONSTRAINT fk_lotes_maquinas FOREIGN KEY (maquina_id) REFERENCES maquinas (maquina_id)
@@ -301,8 +325,12 @@ CREATE TABLE etapas_produccion (
     motivo_reproceso  VARCHAR(255)  NULL,
     fecha_registro    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     activo            TINYINT(1)    NOT NULL DEFAULT 1, -- 0 = eliminada (borrado lógico)
+    operador_id       INT           NULL,     -- usuario de planta responsable (pantalla P08)
+    hora_inicio       DATETIME      NULL,     -- se llena sola al iniciar la etapa
+    hora_fin          DATETIME      NULL,     -- se llena sola al finalizar la etapa
     PRIMARY KEY (etapa_id),
-    CONSTRAINT fk_etapas_lotes FOREIGN KEY (lote_id) REFERENCES lotes_lavado (lote_id)
+    CONSTRAINT fk_etapas_lotes     FOREIGN KEY (lote_id)     REFERENCES lotes_lavado (lote_id),
+    CONSTRAINT fk_etapas_operador  FOREIGN KEY (operador_id) REFERENCES usuarios (usuario_id)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -457,11 +485,11 @@ INSERT INTO usuarios (usuario_id, rol_id, cliente_id, nombre_usuario, nombre_com
 (6, 5, NULL, 'facturacion1', 'Personal Facturación',  'facturacion1@lavanderia.hn',  '$2y$10$4b4gBP.h0s7XNKHKvEpeDuR.8SkptQkqeCWObfyvDpYq7miOgj5QO', '2026-11-01 08:00:00'),
 (7, 6, 2,    'plaza_colonial', 'Laura Pineda',        'compras@plazacolonial.hn',    '$2y$10$ywL7okg1vuATpW3un2Dr2OG/HLeTisygeEE5MVpI9vwzmgUVKoLSq', '2026-11-01 08:00:00');
 
-INSERT INTO tipos_prenda (tipo_prenda_id, nombre, peso_promedio_kg, tratamiento) VALUES
-(1, 'Sábana',   0.700, 'Lavado a 60°C con blanqueador'),
-(2, 'Toalla',   0.500, 'Lavado a 60°C y suavizante'),
-(3, 'Mantel',   0.600, 'Desmanchado y planchado'),
-(4, 'Uniforme', 0.400, 'Lavado delicado y planchado');
+INSERT INTO tipos_prenda (tipo_prenda_id, nombre, peso_promedio_kg, tratamiento, tarifa_especial) VALUES
+(1, 'Sábana',   0.700, 'Lavado a 60°C con blanqueador', NULL),
+(2, 'Toalla',   0.500, 'Lavado a 60°C y suavizante',    NULL),
+(3, 'Mantel',   0.600, 'Desmanchado y planchado',       NULL),
+(4, 'Uniforme', 0.400, 'Lavado delicado y planchado',   20.00);
 
 -- Contrato 1: el de las pruebas del Módulo 5 (Por kilogramo, 35.00, 30 días de crédito)
 -- Contrato 2: para probar la tarifa Por pieza
@@ -504,6 +532,7 @@ INSERT INTO boletas_recoleccion (boleta_rec_id, cliente_id, parada_id, conductor
 (1, 1, 1,    1, '2026-11-02 07:20:00', 74.00, 120, '2026-11-02 07:25:00', 'Carlos Mendoza', 'Firmada'),
 (2, 1, NULL, 1, '2026-11-20 07:15:00', 52.50,  75, '2026-11-20 07:20:00', 'Carlos Mendoza', 'Firmada'),
 (3, 1, NULL, 1, '2026-11-28 07:10:00', 20.00,  40, '2026-11-28 07:15:00', 'Carlos Mendoza', 'Firmada'),
+(6, 2, NULL, 1, '2026-11-30 07:30:00', 42.00,  80, '2026-11-30 07:35:00', 'Laura Pineda',   'Firmada'),
 (4, 1, 5,    1, '2026-10-05 07:10:00', 124.00, 200, '2026-10-05 07:15:00', 'Carlos Mendoza', 'Firmada'),
 (5, 2, 6,    1, '2026-10-05 08:15:00', 52.00,  100, '2026-10-05 08:20:00', 'Laura Pineda',   'Firmada');
 
@@ -512,7 +541,8 @@ INSERT INTO detalle_recoleccion (boleta_rec_id, tipo_prenda_id, cantidad, peso_k
 (2, 1, 45, 31.50), (2, 3, 30, 21.00),
 (3, 2, 40, 20.00),
 (4, 1, 120, 84.00), (4, 2, 80, 40.00),
-(5, 3, 60, 36.00),  (5, 4, 40, 16.00);
+(5, 3, 60, 36.00),  (5, 4, 40, 16.00),
+(6, 3, 50, 30.00),  (6, 4, 30, 12.00);
 
 -- Orden 1: ya entregada (la usan las pruebas del Módulo 5)
 -- Orden 2: Terminada, lista para entregar en la parada 4 (Módulo 4)
@@ -523,7 +553,9 @@ INSERT INTO ordenes_trabajo (orden_id, boleta_rec_id, fecha_creacion, fecha_comp
 (3, 3, '2026-11-28 08:00:00', '2026-11-29', 'Normal', 'Pendiente'),
 -- Octubre: ya entregadas
 (4, 4, '2026-10-05 08:00:00', '2026-10-07', 'Normal',  'Entregada'),
-(5, 5, '2026-10-05 09:00:00', '2026-10-06', 'Urgente', 'Entregada');
+(5, 5, '2026-10-05 09:00:00', '2026-10-06', 'Urgente', 'Entregada'),
+-- Orden 6: Pendiente del cliente 2, para registrarla en un lote desde P07
+(6, 6, '2026-11-30 08:00:00', '2026-12-01', 'Normal',  'Pendiente');
 
 -- Ahora si le ponemos la orden a las paradas de entrega
 UPDATE paradas_ruta SET orden_id = 1 WHERE parada_id = 2;
@@ -531,16 +563,23 @@ UPDATE paradas_ruta SET orden_id = 2 WHERE parada_id = 4;
 UPDATE paradas_ruta SET orden_id = 4 WHERE parada_id = 7;
 UPDATE paradas_ruta SET orden_id = 5 WHERE parada_id = 8;
 
-INSERT INTO maquinas (maquina_id, codigo_maquina, nombre, capacidad_kg, estado) VALUES
-(1, 'MAQ-01', 'Lavadora Industrial 1', 50.00, 'en_uso');
+-- MAQ-01 esta ocupada con el lote 1. MAQ-03 esta casi en el limite de horas (para probar la regla 4)
+INSERT INTO maquinas (maquina_id, codigo_maquina, nombre, capacidad_kg, estado, horas_uso, limite_horas_mant) VALUES
+(1, 'MAQ-01', 'Lavadora Industrial 1', 50.00, 'en_uso',     120.00, 200.00),
+(2, 'MAQ-02', 'Lavadora Industrial 2', 80.00, 'disponible',  45.00, 200.00),
+(3, 'MAQ-03', 'Lavadora Industrial 3', 40.00, 'disponible', 198.50, 200.00);
+
+-- Mantenimiento ya hecho a MAQ-01 en septiembre
+INSERT INTO mantenimientos (mantenimiento_id, maquina_id, tipo, fecha_programada, fecha_realizada, horas_uso_al_momento, descripcion, responsable, estado) VALUES
+(1, 1, 'Preventivo', '2026-09-15', '2026-09-15', 200.00, 'Cambio de rodamientos y limpieza general', 'Mario López', 'Realizado');
 
 INSERT INTO lotes_lavado (lote_id, codigo_lote, maquina_id, estado, fecha_inicio) VALUES
 (1, 'LOTE-001', 1, 'en_proceso', '2026-11-22 18:24:49');
 
 -- Octubre: lote 2 (cliente 1, 6 horas) y lote 3 (cliente 2, 3 horas), ya terminados
-INSERT INTO lotes_lavado (lote_id, codigo_lote, maquina_id, estado, consumo_agua_litros, consumo_energia_kwh, costo_insumos, costo_total, fecha_inicio, fecha_fin) VALUES
-(2, 'LOTE-OCT-01', 1, 'terminado', 1200.00, 110.00, 380.00, 467.50, '2026-10-05 10:00:00', '2026-10-05 16:00:00'),
-(3, 'LOTE-OCT-02', 1, 'terminado',  560.00,  50.00, 160.00, 200.50, '2026-10-05 16:30:00', '2026-10-05 19:30:00');
+INSERT INTO lotes_lavado (lote_id, codigo_lote, maquina_id, estado, consumo_agua_litros, consumo_energia_kwh, costo_insumos, costo_total, fecha_inicio, fecha_fin, programa, duracion_min, quimicos_cantidad, quimicos_unidad) VALUES
+(2, 'LOTE-OCT-01', 1, 'terminado', 1200.00, 110.00, 380.00, 467.50, '2026-10-05 10:00:00', '2026-10-05 16:00:00', 'Ropa blanca 60°C',    360, 4.50, 'l'),
+(3, 'LOTE-OCT-02', 1, 'terminado',  560.00,  50.00, 160.00, 200.50, '2026-10-05 16:30:00', '2026-10-05 19:30:00', 'Mantelería delicada', 180, 2.00, 'l');
 
 INSERT INTO detalle_lote_ordenes (lote_id, orden_id, peso_kg, fecha_asignacion) VALUES
 (1, 2, 18.50, '2026-11-24 17:21:14'),
@@ -861,12 +900,12 @@ DELIMITER ;
 -- Registra un tipo de prenda. Si ya existia uno eliminado con el mismo nombre, lo vuelve a activar
 DROP PROCEDURE IF EXISTS sp_registrar_tipo_prenda;
 DELIMITER $$
-CREATE PROCEDURE sp_registrar_tipo_prenda(IN p_nombre VARCHAR(50), IN p_peso DECIMAL(6,3), IN p_tratamiento VARCHAR(100))
+CREATE PROCEDURE sp_registrar_tipo_prenda(IN p_nombre VARCHAR(50), IN p_peso DECIMAL(6,3), IN p_tratamiento VARCHAR(100), IN p_tarifa_especial DECIMAL(10,2))
 BEGIN
-    INSERT INTO tipos_prenda (nombre, peso_promedio_kg, tratamiento)
-    VALUES (p_nombre, p_peso, p_tratamiento)
+    INSERT INTO tipos_prenda (nombre, peso_promedio_kg, tratamiento, tarifa_especial)
+    VALUES (p_nombre, p_peso, p_tratamiento, p_tarifa_especial)
     ON DUPLICATE KEY UPDATE tipo_prenda_id = LAST_INSERT_ID(tipo_prenda_id),
-        peso_promedio_kg = p_peso, tratamiento = p_tratamiento, activo = 1;
+        peso_promedio_kg = p_peso, tratamiento = p_tratamiento, tarifa_especial = p_tarifa_especial, activo = 1;
 
     SELECT LAST_INSERT_ID() AS tipo_prenda_id;
 END$$
@@ -875,10 +914,10 @@ DELIMITER ;
 -- Actualiza un tipo de prenda
 DROP PROCEDURE IF EXISTS sp_actualizar_tipo_prenda;
 DELIMITER $$
-CREATE PROCEDURE sp_actualizar_tipo_prenda(IN p_tipo_prenda_id INT, IN p_nombre VARCHAR(50), IN p_peso DECIMAL(6,3), IN p_tratamiento VARCHAR(100))
+CREATE PROCEDURE sp_actualizar_tipo_prenda(IN p_tipo_prenda_id INT, IN p_nombre VARCHAR(50), IN p_peso DECIMAL(6,3), IN p_tratamiento VARCHAR(100), IN p_tarifa_especial DECIMAL(10,2))
 BEGIN
     UPDATE tipos_prenda
-    SET nombre = p_nombre, peso_promedio_kg = p_peso, tratamiento = p_tratamiento
+    SET nombre = p_nombre, peso_promedio_kg = p_peso, tratamiento = p_tratamiento, tarifa_especial = p_tarifa_especial
     WHERE tipo_prenda_id = p_tipo_prenda_id;
 END$$
 DELIMITER ;
@@ -1498,6 +1537,247 @@ END$$
 DELIMITER ;
 
 -- ---------------------------------------------------------------------
+-- MÓDULO 3: Registro de ciclos (P07) y control de producción (P08)
+-- ---------------------------------------------------------------------
+
+-- Lista las maquinas con su capacidad, estado y horas de uso
+DROP PROCEDURE IF EXISTS sp_listar_maquinas;
+DELIMITER $$
+CREATE PROCEDURE sp_listar_maquinas()
+BEGIN
+    SELECT maquina_id, codigo_maquina, nombre, capacidad_kg, estado, horas_uso, limite_horas_mant
+    FROM maquinas
+    ORDER BY codigo_maquina;
+END$$
+DELIMITER ;
+
+-- Ordenes Pendientes que todavia no estan en ningun lote (lista de P07)
+DROP PROCEDURE IF EXISTS sp_listar_ordenes_pendientes;
+DELIMITER $$
+CREATE PROCEDURE sp_listar_ordenes_pendientes()
+BEGIN
+    SELECT o.orden_id, c.nombre AS cliente, b.peso_total_kg, b.total_piezas, o.fecha_compromiso, o.prioridad
+    FROM ordenes_trabajo o
+    INNER JOIN boletas_recoleccion b ON b.boleta_rec_id = o.boleta_rec_id
+    INNER JOIN clientes c            ON c.cliente_id = b.cliente_id
+    WHERE o.estado = 'Pendiente'
+      AND NOT EXISTS (SELECT 1 FROM detalle_lote_ordenes d WHERE d.orden_id = o.orden_id)
+    ORDER BY o.fecha_compromiso, o.orden_id;
+END$$
+DELIMITER ;
+
+-- CU09 y CU10 (P07): registra el ciclo de lavado de una orden.
+-- Crea el lote, le asigna la orden, guarda los consumos y calcula el costo:
+-- costo_total = agua * 0.05 + energia * 0.25 + costo de quimicos (misma formula de consumo-costo)
+-- La orden pasa a En proceso y a la maquina se le suman las horas del ciclo.
+-- Regla 4: si la maquina llega a su limite de horas, pasa a en_mantenimiento
+-- y se programa un mantenimiento preventivo automatico.
+DROP PROCEDURE IF EXISTS sp_registrar_ciclo;
+DELIMITER $$
+CREATE PROCEDURE sp_registrar_ciclo(
+    IN p_orden_id          INT,
+    IN p_maquina_id        INT,
+    IN p_programa          VARCHAR(50),
+    IN p_peso_kg           DECIMAL(10,2),
+    IN p_duracion_min      INT,
+    IN p_agua_litros       DECIMAL(10,2),
+    IN p_energia_kwh       DECIMAL(10,2),
+    IN p_quimicos_cantidad DECIMAL(10,2),
+    IN p_quimicos_unidad   VARCHAR(5),
+    IN p_costo_quimicos    DECIMAL(10,2)
+)
+BEGIN
+    DECLARE v_lote_id INT;
+    DECLARE v_horas DECIMAL(10,2);
+    DECLARE v_limite DECIMAL(10,2);
+    DECLARE v_mant_id INT DEFAULT NULL;
+
+    -- el codigo se arma con el id, por eso primero se guarda uno temporal
+    INSERT INTO lotes_lavado (codigo_lote, maquina_id, estado, consumo_agua_litros, consumo_energia_kwh, costo_insumos, costo_total,
+                              fecha_inicio, fecha_fin, programa, duracion_min, quimicos_cantidad, quimicos_unidad)
+    VALUES (CONCAT('TMP-', UUID_SHORT()), p_maquina_id, 'en_proceso', p_agua_litros, p_energia_kwh, p_costo_quimicos,
+            ROUND(p_agua_litros * 0.05 + p_energia_kwh * 0.25 + p_costo_quimicos, 2),
+            NOW(), DATE_ADD(NOW(), INTERVAL p_duracion_min MINUTE), p_programa, p_duracion_min, p_quimicos_cantidad, p_quimicos_unidad);
+    SET v_lote_id = LAST_INSERT_ID();
+    UPDATE lotes_lavado SET codigo_lote = CONCAT('LOTE-', LPAD(v_lote_id, 3, '0')) WHERE lote_id = v_lote_id;
+
+    INSERT INTO detalle_lote_ordenes (lote_id, orden_id, peso_kg) VALUES (v_lote_id, p_orden_id, p_peso_kg);
+    UPDATE ordenes_trabajo SET estado = 'En proceso' WHERE orden_id = p_orden_id;
+
+    -- horas de uso de la maquina
+    UPDATE maquinas SET horas_uso = horas_uso + ROUND(p_duracion_min / 60, 2) WHERE maquina_id = p_maquina_id;
+    SELECT horas_uso, limite_horas_mant INTO v_horas, v_limite FROM maquinas WHERE maquina_id = p_maquina_id;
+
+    -- regla 4: llego al limite -> mantenimiento
+    IF v_horas >= v_limite THEN
+        UPDATE maquinas SET estado = 'en_mantenimiento' WHERE maquina_id = p_maquina_id;
+        INSERT INTO mantenimientos (maquina_id, tipo, fecha_programada, horas_uso_al_momento, descripcion, estado)
+        VALUES (p_maquina_id, 'Preventivo', CURDATE(), v_horas,
+                CONCAT('Automatico: la maquina llego a ', v_horas, ' horas de uso (limite ', v_limite, ')'), 'Programado');
+        SET v_mant_id = LAST_INSERT_ID();
+    END IF;
+
+    SELECT l.lote_id, l.codigo_lote, l.costo_total, v_horas AS horas_uso_maquina, v_limite AS limite_horas_mant,
+           v_mant_id AS mantenimiento_id
+    FROM lotes_lavado l WHERE l.lote_id = v_lote_id;
+END$$
+DELIMITER ;
+
+-- Lista de lotes para P07: orden(es), maquina, peso, duracion, consumos y costo
+DROP PROCEDURE IF EXISTS sp_listar_ciclos;
+DELIMITER $$
+CREATE PROCEDURE sp_listar_ciclos()
+BEGIN
+    SELECT l.lote_id, l.codigo_lote, l.estado, l.fecha_inicio, l.programa, l.duracion_min,
+           (SELECT GROUP_CONCAT(d.orden_id ORDER BY d.orden_id) FROM detalle_lote_ordenes d WHERE d.lote_id = l.lote_id) AS ordenes,
+           (SELECT COALESCE(SUM(d.peso_kg), 0) FROM detalle_lote_ordenes d WHERE d.lote_id = l.lote_id) AS peso_kg,
+           m.codigo_maquina, m.nombre AS maquina,
+           l.consumo_agua_litros, l.consumo_energia_kwh, l.quimicos_cantidad, l.quimicos_unidad,
+           l.costo_insumos, l.costo_total
+    FROM lotes_lavado l
+    INNER JOIN maquinas m ON m.maquina_id = l.maquina_id
+    ORDER BY l.lote_id DESC;
+END$$
+DELIMITER ;
+
+-- Ordenes En proceso con su lote registrado en P07 (lista "Orden" de P08)
+DROP PROCEDURE IF EXISTS sp_listar_ordenes_en_proceso;
+DELIMITER $$
+CREATE PROCEDURE sp_listar_ordenes_en_proceso()
+BEGIN
+    SELECT o.orden_id, c.nombre AS cliente, l.lote_id, l.codigo_lote, l.programa
+    FROM ordenes_trabajo o
+    INNER JOIN boletas_recoleccion b  ON b.boleta_rec_id = o.boleta_rec_id
+    INNER JOIN clientes c             ON c.cliente_id = b.cliente_id
+    INNER JOIN detalle_lote_ordenes d ON d.orden_id = o.orden_id
+    INNER JOIN lotes_lavado l         ON l.lote_id = d.lote_id
+    WHERE o.estado = 'En proceso' AND l.estado = 'en_proceso' AND l.programa IS NOT NULL
+    ORDER BY o.orden_id;
+END$$
+DELIMITER ;
+
+-- Etapas iniciadas desde P08 (con hora de inicio), con su lote, ordenes y operador
+DROP PROCEDURE IF EXISTS sp_listar_etapas_control;
+DELIMITER $$
+CREATE PROCEDURE sp_listar_etapas_control()
+BEGIN
+    SELECT e.etapa_id, e.lote_id, l.codigo_lote,
+           (SELECT GROUP_CONCAT(d.orden_id ORDER BY d.orden_id) FROM detalle_lote_ordenes d WHERE d.lote_id = e.lote_id) AS ordenes,
+           e.nombre_etapa, e.estado, e.hora_inicio, e.hora_fin, e.operador_id, u.nombre_completo AS operador
+    FROM etapas_produccion e
+    INNER JOIN lotes_lavado l ON l.lote_id = e.lote_id
+    LEFT JOIN usuarios u      ON u.usuario_id = e.operador_id
+    WHERE e.activo = 1 AND e.hora_inicio IS NOT NULL
+    ORDER BY e.hora_inicio DESC, e.etapa_id DESC
+    LIMIT 200;
+END$$
+DELIMITER ;
+
+-- Usuarios de planta activos (lista "Operador" de P08)
+DROP PROCEDURE IF EXISTS sp_listar_operadores_planta;
+DELIMITER $$
+CREATE PROCEDURE sp_listar_operadores_planta()
+BEGIN
+    SELECT usuario_id, nombre_completo
+    FROM usuarios
+    WHERE rol_id = 3 AND activo = 1
+    ORDER BY nombre_completo;
+END$$
+DELIMITER ;
+
+-- CU11 (P08): inicia una etapa. Las etapas van en este orden:
+-- Clasificación, Lavado, Secado, Planchado, Empaque. La hora la pone la base.
+DROP PROCEDURE IF EXISTS sp_iniciar_etapa;
+DELIMITER $$
+CREATE PROCEDURE sp_iniciar_etapa(IN p_lote_id INT, IN p_etapa VARCHAR(20), IN p_operador_id INT)
+BEGIN
+    DECLARE v_estado VARCHAR(30) DEFAULT NULL;
+    DECLARE v_programa VARCHAR(50) DEFAULT NULL;
+    DECLARE v_pos INT DEFAULT 0;
+    DECLARE v_anterior VARCHAR(20);
+    DECLARE v_msg VARCHAR(200);
+
+    SELECT estado, programa INTO v_estado, v_programa FROM lotes_lavado WHERE lote_id = p_lote_id;
+    IF v_estado IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El lote no existe.';
+    END IF;
+    IF v_programa IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Este lote no se registro en P07; sus etapas se manejan con lote/etapa/.';
+    END IF;
+    IF v_estado <> 'en_proceso' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El lote ya esta terminado.';
+    END IF;
+
+    SET v_pos = FIELD(p_etapa, 'Clasificación', 'Lavado', 'Secado', 'Planchado', 'Empaque');
+    IF v_pos = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La etapa debe ser Clasificación, Lavado, Secado, Planchado o Empaque.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM etapas_produccion WHERE lote_id = p_lote_id AND activo = 1 AND estado = 'en_proceso' AND hora_inicio IS NOT NULL) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Primero finalice la etapa que esta en proceso en este lote.';
+    END IF;
+    IF EXISTS (SELECT 1 FROM etapas_produccion WHERE lote_id = p_lote_id AND activo = 1 AND nombre_etapa = p_etapa) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Esa etapa ya se registro en este lote.';
+    END IF;
+    -- la etapa anterior tiene que estar completada
+    IF v_pos > 1 THEN
+        SET v_anterior = ELT(v_pos - 1, 'Clasificación', 'Lavado', 'Secado', 'Planchado', 'Empaque');
+        IF NOT EXISTS (SELECT 1 FROM etapas_produccion WHERE lote_id = p_lote_id AND activo = 1
+                       AND nombre_etapa = v_anterior AND estado = 'completada') THEN
+            SET v_msg = CONCAT('Las etapas van en orden: primero debe finalizar la etapa ', v_anterior, '.');
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
+        END IF;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM usuarios WHERE usuario_id = p_operador_id AND rol_id = 3 AND activo = 1) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El operador debe ser un usuario activo de planta.';
+    END IF;
+
+    INSERT INTO etapas_produccion (lote_id, nombre_etapa, estado, es_reproceso, operador_id, hora_inicio)
+    VALUES (p_lote_id, ELT(v_pos, 'Clasificación', 'Lavado', 'Secado', 'Planchado', 'Empaque'), 'en_proceso', 0, p_operador_id, NOW());
+
+    SELECT LAST_INSERT_ID() AS etapa_id;
+END$$
+DELIMITER ;
+
+-- CU11 (P08): finaliza una etapa (la hora la pone la base).
+-- Si es Empaque, las ordenes del lote pasan a Terminada y el lote queda terminado.
+DROP PROCEDURE IF EXISTS sp_finalizar_etapa;
+DELIMITER $$
+CREATE PROCEDURE sp_finalizar_etapa(IN p_etapa_id INT)
+BEGIN
+    DECLARE v_lote_id INT DEFAULT NULL;
+    DECLARE v_nombre VARCHAR(60);
+    DECLARE v_estado VARCHAR(30);
+    DECLARE v_inicio DATETIME;
+
+    SELECT lote_id, nombre_etapa, estado, hora_inicio INTO v_lote_id, v_nombre, v_estado, v_inicio
+    FROM etapas_produccion WHERE etapa_id = p_etapa_id AND activo = 1;
+    IF v_lote_id IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La etapa no existe.';
+    END IF;
+    IF v_inicio IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Esta etapa no se inicio desde control de produccion.';
+    END IF;
+    IF v_estado <> 'en_proceso' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La etapa ya fue finalizada.';
+    END IF;
+
+    UPDATE etapas_produccion SET estado = 'completada', hora_fin = NOW() WHERE etapa_id = p_etapa_id;
+
+    SET @ordenes_terminadas = 0;
+    IF v_nombre = 'Empaque' THEN
+        UPDATE ordenes_trabajo o
+        INNER JOIN detalle_lote_ordenes d ON d.orden_id = o.orden_id
+        SET o.estado = 'Terminada'
+        WHERE d.lote_id = v_lote_id AND o.estado NOT IN ('Terminada', 'Entregada');
+        SET @ordenes_terminadas = ROW_COUNT();
+        UPDATE lotes_lavado SET estado = 'terminado', fecha_fin = COALESCE(fecha_fin, NOW()) WHERE lote_id = v_lote_id;
+    END IF;
+
+    SELECT p_etapa_id AS etapa_id, v_nombre AS etapa, @ordenes_terminadas AS ordenes_terminadas;
+END$$
+DELIMITER ;
+
+-- ---------------------------------------------------------------------
 -- MÓDULO 4: Rutas, entregas y conciliación
 -- ---------------------------------------------------------------------
 -- Cambia solo la capacidad de un vehiculo
@@ -1743,6 +2023,7 @@ DELIMITER $$
 CREATE PROCEDURE sp_consultar_boleta_entrega (IN `p_boleta_ent_id` INT)   BEGIN
     SELECT be.boleta_ent_id, be.orden_id, be.parada_id, be.conductor_id, be.fecha_hora, be.estado, be.total_piezas,
            cl.nombre AS cliente, r.nombre_ruta, p.observacion,
+           o.boleta_rec_id, br.fecha_hora AS fecha_recoleccion, cl.cliente_id, cl.direccion,
            rec.tipo_prenda_id, tp.nombre AS tipo_prenda,
            rec.cant_recibida,
            COALESCE(de.cantidad, 0) AS cant_entregada,
@@ -1752,6 +2033,7 @@ CREATE PROCEDURE sp_consultar_boleta_entrega (IN `p_boleta_ent_id` INT)   BEGIN
     INNER JOIN rutas r          ON r.ruta_id    = p.ruta_id
     INNER JOIN clientes cl      ON cl.cliente_id = p.cliente_id
     INNER JOIN ordenes_trabajo o ON o.orden_id  = be.orden_id
+    INNER JOIN boletas_recoleccion br ON br.boleta_rec_id = o.boleta_rec_id
     INNER JOIN (SELECT boleta_rec_id, tipo_prenda_id, SUM(cantidad) AS cant_recibida
                 FROM detalle_recoleccion
                 GROUP BY boleta_rec_id, tipo_prenda_id) rec ON rec.boleta_rec_id = o.boleta_rec_id
@@ -1760,6 +2042,15 @@ CREATE PROCEDURE sp_consultar_boleta_entrega (IN `p_boleta_ent_id` INT)   BEGIN
                                 AND de.tipo_prenda_id = rec.tipo_prenda_id
     WHERE be.boleta_ent_id = p_boleta_ent_id
     ORDER BY tp.nombre;
+END$$
+DELIMITER ;
+
+-- Firma del cliente en la boleta de entrega (Formato de impresion 2)
+DROP PROCEDURE IF EXISTS sp_obtener_firma_entrega;
+DELIMITER $$
+CREATE PROCEDURE sp_obtener_firma_entrega(IN p_boleta_ent_id INT)
+BEGIN
+    SELECT firma_cliente FROM boletas_entrega WHERE boleta_ent_id = p_boleta_ent_id;
 END$$
 DELIMITER ;
 
@@ -2445,6 +2736,22 @@ BEGIN
 END$$
 DELIMITER ;
 
+-- Encabezado de la factura para imprimir (Formato de impresion 3): P11 y P13
+DROP PROCEDURE IF EXISTS sp_factura_imprimir;
+DELIMITER $$
+CREATE PROCEDURE sp_factura_imprimir(IN p_factura_id INT)
+BEGIN
+    SELECT f.factura_id, f.cliente_id, f.periodo_mes, f.periodo_anio, f.fecha_emision, f.fecha_vencimiento,
+           f.subtotal, f.descuento_reclamos, f.impuesto, f.total, f.estado,
+           c.nombre AS cliente, c.rtn, c.direccion, c.telefono, c.correo,
+           ct.contrato_id, ct.tipo_tarifa, ct.dias_credito
+    FROM facturas f
+    INNER JOIN clientes c   ON c.cliente_id = f.cliente_id
+    INNER JOIN contratos ct ON ct.contrato_id = f.contrato_id
+    WHERE f.factura_id = p_factura_id AND f.estado <> 'Anulada';
+END$$
+DELIMITER ;
+
 -- Detalle de servicios de una factura (lineas activas)
 DROP PROCEDURE IF EXISTS sp_portal_detalle_factura;
 DELIMITER $$
@@ -2477,6 +2784,20 @@ DELIMITER ;
 -- MÓDULO 5: Dashboard de KPIs (CU18, pantalla P12)
 -- Todo sale de las tablas que ya existen. p_cliente_id NULL = todos los clientes
 -- ---------------------------------------------------------------------
+
+-- Indicadores rapidos del menu P02 (solo lectura)
+DROP PROCEDURE IF EXISTS sp_indicadores_menu;
+DELIMITER $$
+CREATE PROCEDURE sp_indicadores_menu()
+BEGIN
+    SELECT
+        (SELECT COUNT(*) FROM boletas_recoleccion
+         WHERE DATE(fecha_hora) = CURDATE() AND estado <> 'Anulada') AS recolecciones_hoy,
+        (SELECT COUNT(*) FROM lotes_lavado WHERE estado = 'en_proceso') AS lotes_en_proceso,
+        (SELECT COUNT(*) FROM paradas_ruta WHERE tipo_parada = 'Entrega' AND estado = 'Pendiente') AS entregas_pendientes,
+        (SELECT COUNT(*) FROM reclamos WHERE estado IN ('Abierto', 'En revisión')) AS reclamos_abiertos;
+END$$
+DELIMITER ;
 
 -- Tarjetas: productividad y consumos por kg de los lotes TERMINADOS del periodo
 -- productividad = kg lavados / horas que duraron los lotes (no guardamos horas por persona)
@@ -2609,7 +2930,8 @@ BEGIN
            AND f.estado <> 'Anulada') AS factura_existente,
         (SELECT COUNT(*) FROM reclamos r
          WHERE r.cliente_id = p_cliente_id AND r.estado = 'Cerrado'
-           AND r.monto_compensacion > 0 AND r.factura_id IS NULL) AS reclamos_por_descontar,
+           AND r.monto_compensacion > 0 AND r.factura_id IS NULL
+           AND YEAR(r.fecha_resolucion) = p_anio AND MONTH(r.fecha_resolucion) = p_mes) AS reclamos_por_descontar,
         (SELECT MAX(ct.contrato_id) FROM contratos ct
          WHERE ct.cliente_id = p_cliente_id AND ct.activo = 1 AND ct.estado = 'Activo') AS contrato_id;
 END$$
@@ -2673,11 +2995,111 @@ BEGIN
     DROP TEMPORARY TABLE IF EXISTS tmp_boletas_facturar;
 
     -- reclamos cerrados con compensacion que faltaba descontar
+    -- (regla 5: solo los que se resolvieron en el mes y anio que se esta facturando)
     UPDATE reclamos SET factura_id = v_factura_id
-    WHERE cliente_id = p_cliente_id AND estado = 'Cerrado' AND monto_compensacion > 0 AND factura_id IS NULL;
+    WHERE cliente_id = p_cliente_id AND estado = 'Cerrado' AND monto_compensacion > 0 AND factura_id IS NULL
+      AND YEAR(fecha_resolucion) = p_anio AND MONTH(fecha_resolucion) = p_mes;
 
     CALL sp_recalcular_factura(v_factura_id);
     SELECT v_factura_id AS factura_id;
+END$$
+DELIMITER ;
+
+-- ---------------------------------------------------------------------
+-- MÓDULO 5: Mantenimientos de las máquinas (regla 4)
+-- ---------------------------------------------------------------------
+
+-- Lista todos los mantenimientos con los datos de su maquina
+DROP PROCEDURE IF EXISTS sp_listar_mantenimientos;
+DELIMITER $$
+CREATE PROCEDURE sp_listar_mantenimientos()
+BEGIN
+    SELECT mt.*, m.codigo_maquina, m.nombre AS maquina, m.estado AS estado_maquina, m.horas_uso, m.limite_horas_mant
+    FROM mantenimientos mt
+    INNER JOIN maquinas m ON m.maquina_id = mt.maquina_id
+    ORDER BY mt.mantenimiento_id DESC;
+END$$
+DELIMITER ;
+
+-- Consulta un mantenimiento por su id
+DROP PROCEDURE IF EXISTS sp_consultar_mantenimiento;
+DELIMITER $$
+CREATE PROCEDURE sp_consultar_mantenimiento(IN p_mantenimiento_id INT)
+BEGIN
+    SELECT mt.*, m.codigo_maquina, m.nombre AS maquina, m.estado AS estado_maquina, m.horas_uso, m.limite_horas_mant
+    FROM mantenimientos mt
+    INNER JOIN maquinas m ON m.maquina_id = mt.maquina_id
+    WHERE mt.mantenimiento_id = p_mantenimiento_id;
+END$$
+DELIMITER ;
+
+-- Programa un mantenimiento (guarda las horas de uso que tiene la maquina en ese momento)
+DROP PROCEDURE IF EXISTS sp_registrar_mantenimiento;
+DELIMITER $$
+CREATE PROCEDURE sp_registrar_mantenimiento(
+    IN p_maquina_id       INT,
+    IN p_tipo             VARCHAR(15),
+    IN p_fecha_programada DATE,
+    IN p_descripcion      VARCHAR(255),
+    IN p_responsable      VARCHAR(100)
+)
+BEGIN
+    INSERT INTO mantenimientos (maquina_id, tipo, fecha_programada, horas_uso_al_momento, descripcion, responsable, estado)
+    SELECT p_maquina_id, p_tipo, p_fecha_programada, horas_uso, p_descripcion, p_responsable, 'Programado'
+    FROM maquinas WHERE maquina_id = p_maquina_id;
+
+    SELECT LAST_INSERT_ID() AS mantenimiento_id;
+END$$
+DELIMITER ;
+
+-- Actualiza un mantenimiento programado.
+-- Si pasa a Realizado: guarda la fecha y las horas de uso, la maquina vuelve a disponible
+-- y su contador de horas regresa a 0
+DROP PROCEDURE IF EXISTS sp_actualizar_mantenimiento;
+DELIMITER $$
+CREATE PROCEDURE sp_actualizar_mantenimiento(
+    IN p_mantenimiento_id INT,
+    IN p_tipo             VARCHAR(15),
+    IN p_fecha_programada DATE,
+    IN p_descripcion      VARCHAR(255),
+    IN p_responsable      VARCHAR(100),
+    IN p_estado           VARCHAR(15)
+)
+BEGIN
+    DECLARE v_maquina_id INT;
+    SELECT maquina_id INTO v_maquina_id FROM mantenimientos WHERE mantenimiento_id = p_mantenimiento_id;
+
+    IF p_estado = 'Realizado' THEN
+        UPDATE mantenimientos
+        SET tipo = p_tipo, fecha_programada = p_fecha_programada, descripcion = p_descripcion,
+            responsable = p_responsable, estado = 'Realizado', fecha_realizada = CURDATE(),
+            horas_uso_al_momento = (SELECT horas_uso FROM maquinas WHERE maquina_id = v_maquina_id)
+        WHERE mantenimiento_id = p_mantenimiento_id;
+
+        UPDATE maquinas SET horas_uso = 0 WHERE maquina_id = v_maquina_id;
+        UPDATE maquinas SET estado = 'disponible' WHERE maquina_id = v_maquina_id AND estado = 'en_mantenimiento';
+    ELSE
+        UPDATE mantenimientos
+        SET tipo = p_tipo, fecha_programada = p_fecha_programada, descripcion = p_descripcion, responsable = p_responsable
+        WHERE mantenimiento_id = p_mantenimiento_id;
+    END IF;
+END$$
+DELIMITER ;
+
+-- Borrado logico: el mantenimiento pasa a Cancelado.
+-- Si la maquina estaba en mantenimiento y ya no le queda otro programado, vuelve a disponible
+DROP PROCEDURE IF EXISTS sp_cancelar_mantenimiento;
+DELIMITER $$
+CREATE PROCEDURE sp_cancelar_mantenimiento(IN p_mantenimiento_id INT)
+BEGIN
+    DECLARE v_maquina_id INT;
+    SELECT maquina_id INTO v_maquina_id FROM mantenimientos WHERE mantenimiento_id = p_mantenimiento_id;
+
+    UPDATE mantenimientos SET estado = 'Cancelado' WHERE mantenimiento_id = p_mantenimiento_id AND estado = 'Programado';
+
+    IF NOT EXISTS (SELECT 1 FROM mantenimientos WHERE maquina_id = v_maquina_id AND estado = 'Programado') THEN
+        UPDATE maquinas SET estado = 'disponible' WHERE maquina_id = v_maquina_id AND estado = 'en_mantenimiento';
+    END IF;
 END$$
 DELIMITER ;
 

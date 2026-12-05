@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P03 Clientes y contratos</title>
+<!-- usamos los mismos estilos del Modulo 2 -->
+<link rel="stylesheet" href="../modulo2/estilos.css">
+<style>
+  main{max-width:1050px}
+  td .btn{padding:5px 10px;font-size:13px}
+  td input{padding:6px 8px}
+</style>
+</head>
+<body>
+<header></header>
+<main>
+  <div class="botones" style="justify-content:flex-start;margin-top:0">
+    <a href="index.html"><button class="btn sec" type="button">← Menú</button></a>
+  </div>
+  <h2>P03 · Clientes y contratos</h2>
+  <div id="msg" class="mensaje"></div>
+
+  <div id="contenido" class="oculto">
+    <form id="frm" class="tarjeta">
+      <h3 id="titulo" style="margin-top:0">Nuevo cliente</h3>
+      <input type="hidden" id="cliente_id">
+      <input type="hidden" id="contrato_id">
+      <!-- Datos del cliente -->
+      <div class="rejilla">
+        <div><label for="nombre">Nombre del cliente</label><input id="nombre" maxlength="100"></div>
+        <div><label for="tipo_cliente">Tipo de cliente</label>
+          <select id="tipo_cliente"><option>Hotel</option><option>Restaurante</option><option>Balneario</option></select></div>
+        <div><label for="rtn">RTN (14 números)</label><input id="rtn" maxlength="14" inputmode="numeric"></div>
+        <div><label for="telefono">Teléfono (solo números)</label><input id="telefono" maxlength="20" inputmode="numeric"></div>
+        <div><label for="correo">Correo</label><input id="correo" type="email" maxlength="100"></div>
+        <div><label for="zona">Zona</label><input id="zona" maxlength="50" placeholder="Ej: Centro"></div>
+      </div>
+      <label for="direccion" style="margin-top:10px">Dirección</label>
+      <input id="direccion" maxlength="200">
+
+      <!-- Datos del contrato -->
+      <h3>Contrato</h3>
+      <div class="rejilla">
+        <div><label for="tipo_tarifa">Tipo de tarifa</label>
+          <select id="tipo_tarifa"><option>Por kilogramo</option><option>Por pieza</option></select></div>
+        <div><label for="tarifa_base">Tarifa base (L)</label><input id="tarifa_base" type="number" min="0.01" step="0.01"></div>
+        <div><label for="frecuencia">Frecuencia de recolección</label>
+          <select id="frecuencia"><option>Diaria</option><option>Semanal</option><option>Otra</option></select></div>
+        <div id="cajaOtra" class="oculto"><label for="frecuencia_otra">¿Cuál frecuencia?</label><input id="frecuencia_otra" maxlength="30" placeholder="Ej: Lunes y jueves"></div>
+        <div><label for="horario">Horario de recolección</label><input id="horario" maxlength="30" placeholder="Ej: 06:00 - 08:00"></div>
+        <div><label for="dias_credito">Crédito (días)</label><input id="dias_credito" type="number" min="0" step="1"></div>
+        <div><label for="fecha_inicio">Fecha de inicio del contrato</label><input id="fecha_inicio" type="date"></div>
+      </div>
+      <div class="botones">
+        <button class="btn sec" id="btnCancelar" type="button">Cancelar</button>
+        <button class="btn" type="submit">Guardar</button>
+      </div>
+    </form>
+
+    <!-- Tarifas por prenda del contrato (solo al editar un cliente con contrato) -->
+    <div class="tarjeta oculto" id="cajaTarifas">
+      <h3 style="margin-top:0">Tarifas por prenda de este contrato (opcional)</h3>
+      <p style="color:var(--gris);font-size:13px;margin-top:0">Si una prenda no tiene tarifa, se cobra con la tarifa base del contrato.</p>
+      <table>
+        <thead><tr><th>Prenda</th><th class="n">Precio (L)</th><th></th></tr></thead>
+        <tbody id="tblTarifas"></tbody>
+      </table>
+    </div>
+
+    <!-- Lista de clientes -->
+    <div class="tarjeta">
+      <table>
+        <thead><tr><th>Cliente</th><th>Tipo</th><th>Tarifa</th><th>Frecuencia</th><th>Crédito</th><th></th></tr></thead>
+        <tbody id="tblClientes"><tr><td colspan="6" class="vacio">Cargando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<!-- funciones compartidas (Sesion, api, encabezado) del Modulo 2 -->
+<script src="../modulo2/app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const msg = $('msg');
+const lempiras = n => 'L ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let clientes = [], contratos = [];
+
+// GET cliente/ responde solo {"data": [...]} (forma del manual, sin "status"),
+// por eso aqui no usamos api(): la funcion api() exige status OK
+async function listarClientes(){
+  const resp = await fetch(API + 'cliente/', { headers: { 'Authorization': 'Bearer ' + Sesion.token } });
+  const json = await resp.json();
+  if(!resp.ok || !Array.isArray(json.data)) throw new Error(json.message || 'No se pudieron cargar los clientes');
+  return json.data;
+}
+
+async function iniciar(){
+  // si no hay sesion lo mandamos al login
+  if(!Sesion.token || !Sesion.usuario){ location.href = '../modulo2/index.html'; return; }
+  encabezado('Clientes y contratos');
+  // solo el administrador
+  if(Sesion.usuario.rol_id !== 1){
+    mostrarMensaje(msg, 'error', 'Solo el administrador puede gestionar clientes y contratos.');
+    return;
+  }
+  $('contenido').classList.remove('oculto');
+  limpiar();
+  await cargar();
+}
+
+// el contrato vigente de un cliente (el mas nuevo que siga activo)
+function contratoDe(clienteId){
+  return contratos.filter(c => c.cliente_id == clienteId).sort((a, b) => b.contrato_id - a.contrato_id)[0] || null;
+}
+
+// trae clientes y contratos y arma la lista
+async function cargar(){
+  try{
+    const [lista, rc] = await Promise.all([listarClientes(), api('contrato/')]);
+    clientes = lista; contratos = rc.data;
+    $('tblClientes').innerHTML = clientes.length ? clientes.map(c => {
+      const ct = contratoDe(c.cliente_id);
+      return `<tr>
+        <td>${esc(c.nombre)}</td><td>${esc(c.tipo_cliente)}</td>
+        <td>${ct ? esc(ct.tipo_tarifa) + ' · ' + lempiras(ct.tarifa_base) : '<i>Sin contrato</i>'}</td>
+        <td>${ct ? esc(ct.frecuencia_recoleccion || '') : ''}</td>
+        <td>${ct ? ct.dias_credito + ' días' : ''}</td>
+        <td><button class="btn sec" type="button" onclick="editar(${c.cliente_id})">Editar</button></td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="6" class="vacio">No hay clientes registrados</td></tr>';
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+// frecuencia: si elige "Otra" se escribe cual
+$('frecuencia').onchange = () => $('cajaOtra').classList.toggle('oculto', $('frecuencia').value !== 'Otra');
+
+// deja el formulario listo para un cliente nuevo
+function limpiar(){
+  $('frm').reset();
+  $('cliente_id').value = ''; $('contrato_id').value = '';
+  $('titulo').textContent = 'Nuevo cliente';
+  $('cajaOtra').classList.add('oculto');
+  $('cajaTarifas').classList.add('oculto');
+  $('dias_credito').value = '30';
+  $('fecha_inicio').value = new Date().toISOString().slice(0, 10);
+}
+$('btnCancelar').onclick = () => { limpiar(); msg.className = 'mensaje'; };
+
+// pasa el cliente y su contrato al formulario
+function editar(id){
+  const c = clientes.find(x => x.cliente_id == id);
+  if(!c) return;
+  limpiar();
+  $('cliente_id').value = c.cliente_id;
+  $('titulo').textContent = 'Editar cliente: ' + c.nombre;
+  ['nombre', 'tipo_cliente', 'rtn', 'telefono', 'correo', 'zona', 'direccion'].forEach(k => $(k).value = c[k] ?? '');
+  const ct = contratoDe(id);
+  if(ct){
+    $('contrato_id').value = ct.contrato_id;
+    $('tipo_tarifa').value = ct.tipo_tarifa;
+    $('tarifa_base').value = ct.tarifa_base;
+    $('horario').value = ct.horario_recoleccion || '';
+    $('dias_credito').value = ct.dias_credito;
+    $('fecha_inicio').value = ct.fecha_inicio;
+    // si la frecuencia no es Diaria ni Semanal, va en "Otra"
+    if(['Diaria', 'Semanal'].includes(ct.frecuencia_recoleccion)){ $('frecuencia').value = ct.frecuencia_recoleccion; }
+    else { $('frecuencia').value = 'Otra'; $('frecuencia_otra').value = ct.frecuencia_recoleccion || ''; $('cajaOtra').classList.remove('oculto'); }
+    cargarTarifas(ct.contrato_id);
+  }
+  window.scrollTo(0, 0);
+}
+
+// revisa que no falte nada antes de mandar (el API vuelve a validar todo)
+function validar(){
+  const obligatorios = ['nombre', 'rtn', 'telefono', 'correo', 'zona', 'direccion', 'tarifa_base', 'horario', 'dias_credito', 'fecha_inicio'];
+  if(obligatorios.some(k => $(k).value.trim() === '')) return 'Todos los campos son obligatorios.';
+  if($('frecuencia').value === 'Otra' && $('frecuencia_otra').value.trim() === '') return 'Escriba cuál es la frecuencia de recolección.';
+  if(Number($('tarifa_base').value) <= 0) return 'La tarifa base debe ser mayor que cero.';
+  // no repetir el mismo cliente (por nombre; el RTN repetido lo bloquea el API)
+  const nombre = $('nombre').value.trim().toLowerCase();
+  if(clientes.some(c => c.nombre.trim().toLowerCase() === nombre && c.cliente_id != $('cliente_id').value)) return 'Ya existe un cliente con ese nombre.';
+  return '';
+}
+
+// Guardar: cliente (POST o PUT) y despues su contrato (POST o PUT)
+$('frm').onsubmit = async ev => {
+  ev.preventDefault();
+  const error = validar();
+  if(error){ mostrarMensaje(msg, 'error', error); return; }
+  const cliente = {
+    nombre: $('nombre').value.trim(), tipo_cliente: $('tipo_cliente').value, rtn: $('rtn').value.trim(),
+    direccion: $('direccion').value.trim(), zona: $('zona').value.trim(), telefono: $('telefono').value.trim(), correo: $('correo').value.trim()
+  };
+  let id = $('cliente_id').value;
+  // 1) cliente
+  try{
+    if(id){
+      await api('cliente/' + id + '/', { method: 'PUT', body: cliente });
+    }else{
+      await api('cliente/', { method: 'POST', body: cliente });
+      // el API no devuelve el id: lo buscamos por RTN
+      clientes = await listarClientes();
+      const nuevo = clientes.find(c => c.rtn === cliente.rtn);
+      id = nuevo ? nuevo.cliente_id : '';
+      $('cliente_id').value = id;
+    }
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); return; }
+
+  // 2) contrato
+  const contrato = {
+    tipo_tarifa: $('tipo_tarifa').value, tarifa_base: $('tarifa_base').value,
+    frecuencia_recoleccion: $('frecuencia').value === 'Otra' ? $('frecuencia_otra').value.trim() : $('frecuencia').value,
+    horario_recoleccion: $('horario').value.trim(), dias_credito: $('dias_credito').value, fecha_inicio: $('fecha_inicio').value
+  };
+  try{
+    const ctId = $('contrato_id').value;
+    if(ctId){
+      const actual = contratos.find(c => c.contrato_id == ctId);
+      // se conservan el estado y la fecha fin que ya tenia
+      await api('contrato/', { method: 'PUT', body: { ...contrato, contrato_id: ctId, estado: actual.estado, fecha_fin: actual.fecha_fin } });
+    }else{
+      await api('contrato/', { method: 'POST', body: { ...contrato, cliente_id: id } });
+    }
+    mostrarMensaje(msg, 'ok', 'Cliente y contrato guardados correctamente.');
+    limpiar();
+    await cargar();
+  }catch(e){
+    // el cliente si se guardo: queda en modo editar para corregir el contrato
+    mostrarMensaje(msg, 'error', 'El cliente se guardó, pero el contrato no: ' + e.message + ' Corrija y presione Guardar otra vez.');
+    $('titulo').textContent = 'Editar cliente: ' + cliente.nombre;
+    await cargar();
+  }
+};
+
+// tabla de tarifas por prenda del contrato
+async function cargarTarifas(contratoId){
+  try{
+    const [rp, rt] = await Promise.all([api('tipo_prenda/'), api('tarifa_prenda/')]);
+    const tarifas = rt.data.filter(t => t.contrato_id == contratoId);
+    $('tblTarifas').innerHTML = rp.data.map(p => {
+      const t = tarifas.find(x => x.tipo_prenda_id == p.tipo_prenda_id);
+      return `<tr>
+        <td>${esc(p.nombre)}</td>
+        <td class="n"><input id="precio_${p.tipo_prenda_id}" type="number" min="0.01" step="0.01" value="${t ? t.precio : ''}" placeholder="Tarifa base" style="max-width:140px;text-align:right"></td>
+        <td><button class="btn sec" type="button" onclick="guardarTarifa(${contratoId}, ${p.tipo_prenda_id}, ${t ? t.tarifa_id : 'null'})">Guardar</button></td>
+      </tr>`;
+    }).join('');
+    $('cajaTarifas').classList.remove('oculto');
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+// POST tarifa_prenda/ (nueva) o PUT tarifa_prenda/ (cambiar precio)
+async function guardarTarifa(contratoId, prendaId, tarifaId){
+  const precio = $('precio_' + prendaId).value;
+  try{
+    const r = tarifaId
+      ? await api('tarifa_prenda/', { method: 'PUT', body: { tarifa_id: tarifaId, precio } })
+      : await api('tarifa_prenda/', { method: 'POST', body: { contrato_id: contratoId, tipo_prenda_id: prendaId, precio } });
+    mostrarMensaje(msg, 'ok', r.message);
+    cargarTarifas(contratoId);
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+iniciar();
+</script>
+</body>
+</html>

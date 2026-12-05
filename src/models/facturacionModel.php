@@ -72,4 +72,26 @@ class facturacionModel extends connectionDB{
         $res['data']['reclamos'] = sql::consultar('CALL sp_portal_reclamos_factura(:id)', [':id' => $facturaId]);
         return $res;
     }
+
+    //datos para el Formato de impresion 3 (lo usan P11 y P13). null si no existe o esta anulada
+    final public static function impresion(int $facturaId){
+        $f = sql::consultar('CALL sp_factura_imprimir(:id)', [':id' => $facturaId]);
+        if(count($f) == 0){ return null; }
+        return [
+            'factura' => $f[0],
+            'detalle' => sql::consultar('CALL sp_portal_detalle_factura(:id)', [':id' => $facturaId]),
+            'reclamos' => sql::consultar('CALL sp_portal_reclamos_factura(:id)', [':id' => $facturaId])
+        ];
+    }
+
+    //manda la factura en HTML lista para imprimir
+    final public static function mostrarImpresion(array $datos){
+        $factura = $datos['factura'];
+        $detalle = $datos['detalle'];
+        $reclamos = $datos['reclamos'];
+        header('Content-Type: text/html; charset=utf-8');
+        http_response_code(200);
+        require dirname(__DIR__).'/views/factura.php';
+        exit;
+    }
 }

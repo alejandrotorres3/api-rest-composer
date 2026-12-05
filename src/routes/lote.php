@@ -14,6 +14,11 @@ $lote = new loteController($method, $route, $params, $data, $headers);
 
 switch($method){
     case 'get':
+        //(las rutas con nombre van antes de getById para que no se confundan con un id)
+        $lote->getMaquinas('lote/maquinas/');                    //P07: maquinas con su estado y horas
+        $lote->getOrdenesPendientes('lote/ordenes-pendientes/'); //P07: ordenes que faltan lavar
+        $lote->getCiclos('lote/ciclos/');                        //P07: lista de lotes con consumos
+        $lote->getControl('lote/control/');                      //P08: ordenes en proceso y etapas
         $lote->getAll('lote/'); //listar lotes
         $lote->getById();       //lote/{id}/ -> lote con sus ordenes y etapas
         break;
@@ -21,11 +26,14 @@ switch($method){
         $lote->postAsignarOrden('lote/asignar-orden/'); //CU09 asignar orden a lote
         $lote->postConsumo('lote/consumo-costo/');      //CU10 consumo del ciclo y costo
         $lote->postEtapa('lote/etapa/');                //CU11 etapa o reproceso
+        $lote->postCiclo('lote/ciclo/');                //P07: registrar ciclo (crea el lote completo)
+        $lote->postIniciarEtapa('lote/etapa/iniciar/'); //P08: iniciar etapa
         break;
     case 'put':
         $lote->putEtapa(); //lote/etapa/{id}/ -> editar la etapa completa
         break;
     case 'patch':
+        $lote->patchFinalizarEtapa(); //P08: lote/etapa/{id}/finalizar/
         $lote->patchEtapa(); //lote/etapa/{id}/ -> cambiar solo el estado
         break;
     case 'delete':

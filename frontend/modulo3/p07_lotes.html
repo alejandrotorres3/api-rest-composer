@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P07 Lotes de lavado</title>
+<!-- usamos los mismos estilos del Modulo 2 -->
+<link rel="stylesheet" href="../modulo2/estilos.css">
+<style>
+  main{max-width:1100px}
+  table{font-size:13px}
+  .costo{font-size:22px;font-weight:700;color:var(--azul)}
+</style>
+</head>
+<body>
+<header></header>
+<main>
+  <div class="botones" style="justify-content:flex-start;margin-top:0">
+    <a href="../modulo1/index.html"><button class="btn sec" type="button">← Menú</button></a>
+  </div>
+  <h2>P07 · Lotes de lavado</h2>
+  <div id="msg" class="mensaje"></div>
+
+  <div id="contenido" class="oculto">
+    <form id="frm" class="tarjeta">
+      <h3 style="margin-top:0">Registrar ciclo de lavado</h3>
+      <div class="rejilla">
+        <div><label for="orden">Orden de trabajo (pendientes)</label><select id="orden"></select></div>
+        <div><label for="maquina">Máquina (disponibles)</label><select id="maquina"></select></div>
+        <div><label for="programa">Programa de lavado</label>
+          <input id="programa" list="programas" maxlength="50" placeholder="Ej: Ropa blanca 60°C">
+          <datalist id="programas">
+            <option value="Ropa blanca 60°C"><option value="Ropa de color 40°C"><option value="Mantelería delicada"><option value="Uniformes"><option value="Desmanchado intensivo">
+          </datalist></div>
+        <div><label for="peso">Peso del lote (kg)</label><input id="peso" type="number" min="0.01" step="0.01"></div>
+        <div><label for="duracion">Duración del ciclo (minutos)</label><input id="duracion" type="number" min="1" step="1"></div>
+        <div><label for="agua">Agua (litros)</label><input id="agua" type="number" min="0" step="0.01"></div>
+        <div><label for="energia">Energía (kWh)</label><input id="energia" type="number" min="0" step="0.01"></div>
+        <div><label for="q_cantidad">Químicos (cantidad)</label><input id="q_cantidad" type="number" min="0" step="0.01"></div>
+        <div><label for="q_unidad">Unidad de químicos</label>
+          <select id="q_unidad"><option value="ml">ml</option><option value="l">l</option><option value="g">g</option></select></div>
+        <div><label for="q_costo">Costo de químicos (L)</label><input id="q_costo" type="number" min="0" step="0.01"></div>
+      </div>
+      <div style="margin-top:12px">
+        <label>Costo total del lote (lo calcula el sistema: agua × 0.05 + energía × 0.25 + químicos)</label>
+        <div class="costo" id="costoTotal">L 0.00</div>
+      </div>
+      <div class="botones">
+        <button class="btn sec" id="btnCancelar" type="button">Cancelar</button>
+        <button class="btn" type="submit">Registrar ciclo</button>
+      </div>
+    </form>
+
+    <!-- Lista de lotes -->
+    <div class="tarjeta" style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Lote</th><th>Orden</th><th>Máquina</th><th class="n">Peso (kg)</th><th class="n">Duración</th><th class="n">Agua (L)</th><th class="n">Energía (kWh)</th><th class="n">Químicos</th><th class="n">Costo</th><th>Estado</th></tr></thead>
+        <tbody id="tblLotes"><tr><td colspan="10" class="vacio">Cargando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<!-- funciones compartidas (Sesion, api, encabezado) del Modulo 2 -->
+<script src="../modulo2/app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const msg = $('msg');
+const lempiras = n => 'L ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let ordenes = [], maquinas = [];
+
+async function iniciar(){
+  // si no hay sesion lo mandamos al login
+  if(!Sesion.token || !Sesion.usuario){ location.href = '../modulo2/index.html'; return; }
+  encabezado('Lotes de lavado');
+  // solo personal de planta (3) y administrador (1)
+  if(![1, 3].includes(Sesion.usuario.rol_id)){
+    mostrarMensaje(msg, 'error', 'Esta pantalla es del personal de planta.');
+    return;
+  }
+  $('contenido').classList.remove('oculto');
+  await cargarListas();
+  cargarLotes();
+}
+
+// ordenes pendientes y maquinas disponibles para los select
+async function cargarListas(){
+  try{
+    const [ro, rm] = await Promise.all([api('lote/ordenes-pendientes/'), api('lote/maquinas/')]);
+    ordenes = ro.data;
+    maquinas = rm.data.filter(m => m.estado === 'disponible');
+    $('orden').innerHTML = ordenes.length
+      ? ordenes.map(o => `<option value="${o.orden_id}">Orden #${o.orden_id} · ${esc(o.cliente)} · ${o.peso_total_kg} kg</option>`).join('')
+      : '<option value="">No hay órdenes pendientes</option>';
+    $('maquina').innerHTML = maquinas.length
+      ? maquinas.map(m => `<option value="${m.maquina_id}">${esc(m.codigo_maquina)} · ${esc(m.nombre)} · hasta ${m.capacidad_kg} kg (${m.horas_uso} de ${m.limite_horas_mant} h)</option>`).join('')
+      : '<option value="">No hay máquinas disponibles</option>';
+    ponerPeso();
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+// al elegir la orden se sugiere el peso que se recolecto
+function ponerPeso(){
+  const o = ordenes.find(x => x.orden_id == $('orden').value);
+  $('peso').value = o ? o.peso_total_kg : '';
+}
+$('orden').onchange = ponerPeso;
+
+// vista previa del costo (el costo real lo calcula el procedimiento)
+function calcularCosto(){
+  const total = Number($('agua').value || 0) * 0.05 + Number($('energia').value || 0) * 0.25 + Number($('q_costo').value || 0);
+  $('costoTotal').textContent = lempiras(total);
+}
+['agua', 'energia', 'q_costo'].forEach(id => $(id).oninput = calcularCosto);
+
+// GET lote/ciclos/ -> lista de lotes
+async function cargarLotes(){
+  try{
+    const r = await api('lote/ciclos/');
+    $('tblLotes').innerHTML = r.data.length ? r.data.map(l => `
+      <tr>
+        <td>${esc(l.codigo_lote)}</td>
+        <td>${l.ordenes ? '#' + esc(l.ordenes).replace(/,/g, ', #') : ''}</td>
+        <td>${esc(l.codigo_maquina)}</td>
+        <td class="n">${l.peso_kg}</td>
+        <td class="n">${l.duracion_min ? l.duracion_min + ' min' : '—'}</td>
+        <td class="n">${l.consumo_agua_litros}</td>
+        <td class="n">${l.consumo_energia_kwh}</td>
+        <td class="n">${l.quimicos_cantidad ? l.quimicos_cantidad + ' ' + esc(l.quimicos_unidad) : '—'}</td>
+        <td class="n">${lempiras(l.costo_total)}</td>
+        <td>${esc(l.estado)}</td>
+      </tr>`).join('') : '<tr><td colspan="10" class="vacio">No hay lotes</td></tr>';
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+// limpia el formulario
+function limpiar(){
+  ['programa', 'duracion', 'agua', 'energia', 'q_cantidad', 'q_costo'].forEach(id => $(id).value = '');
+  $('q_unidad').value = 'ml';
+  ponerPeso();
+  calcularCosto();
+}
+$('btnCancelar').onclick = () => { limpiar(); msg.className = 'mensaje'; };
+
+// POST lote/ciclo/ -> registrar el ciclo
+$('frm').onsubmit = async ev => {
+  ev.preventDefault();
+  if(!$('orden').value || !$('maquina').value){ mostrarMensaje(msg, 'error', 'Debe elegir una orden pendiente y una máquina disponible.'); return; }
+  // revisiones rapidas en pantalla (el API las vuelve a hacer)
+  const m = maquinas.find(x => x.maquina_id == $('maquina').value);
+  if(m && Number($('peso').value) > Number(m.capacidad_kg)){
+    mostrarMensaje(msg, 'error', 'El peso del lote (' + $('peso').value + ' kg) supera la capacidad de la máquina (' + m.capacidad_kg + ' kg).');
+    return;
+  }
+  if(['agua', 'energia', 'q_cantidad', 'q_costo'].some(id => Number($(id).value) < 0)){
+    mostrarMensaje(msg, 'error', 'Los consumos no pueden ser negativos.');
+    return;
+  }
+  try{
+    const r = await api('lote/ciclo/', { method: 'POST', body: {
+      orden_id: $('orden').value, maquina_id: $('maquina').value, programa: $('programa').value.trim(),
+      peso_kg: $('peso').value, duracion_min: $('duracion').value,
+      consumo_agua_litros: $('agua').value, consumo_energia_kwh: $('energia').value,
+      quimicos_cantidad: $('q_cantidad').value, quimicos_unidad: $('q_unidad').value, costo_quimicos: $('q_costo').value
+    }});
+    // si la maquina llego a su limite, el mensaje lo avisa (regla 4)
+    mostrarMensaje(msg, r.data.mantenimiento_id ? 'aviso' : 'ok', r.message);
+    limpiar();
+    await cargarListas();
+    cargarLotes();
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+};
+
+iniciar();
+</script>
+</body>
+</html>

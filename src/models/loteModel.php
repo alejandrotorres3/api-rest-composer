@@ -235,4 +235,127 @@ class loteModel extends connectionDB{
             die(json_encode(responseHTTP::status500()));
         }
     }
+    /*-------------------- P07 registro de ciclos y P08 control de produccion --------------------*/
+
+    //error de la BD -> los SIGNAL '45000' de los procedimientos son errores de negocio (400)
+    private static function errorBD(\PDOException $e, string $origen){
+        if(isset($e->errorInfo[0]) && $e->errorInfo[0] === '45000'){
+            return responseHTTP::status400($e->errorInfo[2]);
+        }
+        error_log($origen.' -> '.$e);
+        die(json_encode(responseHTTP::status500()));
+    }
+
+    //maquinas con su estado y horas de uso
+    final public static function getMaquinas(){
+        $res = responseHTTP::status200('Lista de maquinas');
+        $res['data'] = sql::consultar('CALL sp_listar_maquinas()');
+        return $res;
+    }
+
+    //ordenes que todavia no se han lavado
+    final public static function getOrdenesPendientes(){
+        $ordenes = sql::consultar('CALL sp_listar_ordenes_pendientes()');
+        $res = responseHTTP::status200(count($ordenes) > 0 ? 'Ordenes pendientes' : 'No hay ordenes pendientes');
+        $res['data'] = $ordenes;
+        return $res;
+    }
+
+    //lotes con orden, maquina, peso, consumos y costo
+    final public static function getCiclos(){
+        $res = responseHTTP::status200('Lista de lotes');
+        $res['data'] = sql::consultar('CALL sp_listar_ciclos()');
+        return $res;
+    }
+
+    //datos para P08: ordenes en proceso con su lote y las etapas iniciadas
+    final public static function getControl(){
+        $res = responseHTTP::status200('Control de produccion');
+        $res['data'] = [
+            'ordenes' => sql::consultar('CALL sp_listar_ordenes_en_proceso()'),
+            'etapas' => sql::consultar('CALL sp_listar_etapas_control()'),
+            'operadores' => sql::consultar('CALL sp_listar_operadores_planta()') //usuarios rol 3
+        ];
+        return $res;
+    }
+
+    //P07: registra el ciclo (crea el lote, asigna la orden y calcula el costo)
+    final public static function registrarCiclo(array $d){
+        //la orden tiene que estar Pendiente y sin lote
+        if(!sql::verificarRegistro("SELECT orden_id FROM ordenes_trabajo WHERE orden_id = :id AND estado = 'Pendiente'", ':id', $d['orden_id'])){
+            return responseHTTP::status400('La orden no existe o ya no esta Pendiente.');
+        }else if(sql::verificarRegistro('SELECT orden_id FROM detalle_lote_ordenes WHERE orden_id = :id', ':id', $d['orden_id'])){
+            return responseHTTP::status400('Esa orden ya esta asignada a un lote.');
+        }
+        //la maquina tiene que estar disponible y aguantar el peso
+        $maquina = sql::consultar('SELECT estado, capacidad_kg FROM maquinas WHERE maquina_id = :id', [':id' => $d['maquina_id']]);
+        if(count($maquina) == 0){
+            return responseHTTP::status400('La maquina no existe.');
+        }else if($maquina[0]['estado'] != 'disponible'){
+            return responseHTTP::status400('La maquina no esta disponible (estado: '.$maquina[0]['estado'].').');
+        }else if($d['peso_kg'] > $maquina[0]['capacidad_kg']){
+            return responseHTTP::status400('El peso del lote ('.$d['peso_kg'].' kg) supera la capacidad de la maquina ('.$maquina[0]['capacidad_kg'].' kg).');
+        }
+
+        try {
+            $con = self::getConnection();
+            $stmt = $con->prepare("CALL sp_registrar_ciclo(:orden, :maquina, :programa, :peso, :duracion, :agua, :energia, :q_cant, :q_unidad, :q_costo)");
+            $stmt->execute([
+                ':orden' => $d['orden_id'],
+                ':maquina' => $d['maquina_id'],
+                ':programa' => trim($d['programa']),
+                ':peso' => $d['peso_kg'],
+                ':duracion' => $d['duracion_min'],
+                ':agua' => $d['consumo_agua_litros'],
+                ':energia' => $d['consumo_energia_kwh'],
+                ':q_cant' => $d['quimicos_cantidad'],
+                ':q_unidad' => $d['quimicos_unidad'],
+                ':q_costo' => $d['costo_quimicos']
+            ]);
+            $fila = $stmt->fetch();
+            $mensaje = 'Ciclo registrado en el lote '.$fila['codigo_lote'].'. Costo total: L '.$fila['costo_total'].'.';
+            //regla 4: aviso si la maquina paso a mantenimiento
+            if(!empty($fila['mantenimiento_id'])){
+                $mensaje .= ' La maquina llego a su limite de horas y paso a mantenimiento (mantenimiento #'.$fila['mantenimiento_id'].').';
+            }
+            $res = responseHTTP::status201($mensaje);
+            $res['data'] = $fila;
+            return $res;
+        } catch (\PDOException $e) {
+            return self::errorBD($e, 'loteModel::registrarCiclo');
+        }
+    }
+
+    //P08: inicia una etapa (el orden y las reglas las revisa sp_iniciar_etapa)
+    final public static function iniciarEtapa(int $loteId, string $etapa, int $operadorId){
+        try {
+            $con = self::getConnection();
+            $stmt = $con->prepare("CALL sp_iniciar_etapa(:lote, :etapa, :operador)");
+            $stmt->execute([':lote' => $loteId, ':etapa' => $etapa, ':operador' => $operadorId]);
+            $res = responseHTTP::status201('Etapa '.$etapa.' iniciada.');
+            $res['data'] = $stmt->fetch();
+            return $res;
+        } catch (\PDOException $e) {
+            return self::errorBD($e, 'loteModel::iniciarEtapa');
+        }
+    }
+
+    //P08: finaliza una etapa; si es Empaque las ordenes del lote quedan Terminadas
+    final public static function finalizarEtapa(int $etapaId){
+        try {
+            $con = self::getConnection();
+            $stmt = $con->prepare("CALL sp_finalizar_etapa(:id)");
+            $stmt->execute([':id' => $etapaId]);
+            $fila = $stmt->fetch();
+            $mensaje = 'Etapa '.$fila['etapa'].' finalizada.';
+            if((int)$fila['ordenes_terminadas'] > 0){
+                $mensaje .= ' Se termino el empaque: '.$fila['ordenes_terminadas'].' orden(es) paso(aron) a Terminada.';
+            }
+            $res = responseHTTP::status200($mensaje);
+            $res['data'] = $fila;
+            return $res;
+        } catch (\PDOException $e) {
+            return self::errorBD($e, 'loteModel::finalizarEtapa');
+        }
+    }
 }

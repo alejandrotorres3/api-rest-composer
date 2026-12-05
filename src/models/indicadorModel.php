@@ -9,6 +9,13 @@ use App\config\responseHTTP;
 
 class indicadorModel extends connectionDB{
 
+    //los 4 numeros rapidos del menu P02 (solo lectura)
+    final public static function getMenu(){
+        $res = responseHTTP::status200('Indicadores del menu');
+        $res['data'] = sql::consultar('CALL sp_indicadores_menu()')[0];
+        return $res;
+    }
+
     //tarjetas (productividad y consumos por kg) y tabla comparativa por cliente
     final public static function getIndicadores($clienteId, string $inicio, string $fin){
         //si mandan un cliente, revisamos que exista y este activo

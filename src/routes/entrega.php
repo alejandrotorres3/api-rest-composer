@@ -17,6 +17,7 @@ switch($method){
         echo json_encode(responseHTTP::status404());
         break;
     case 'get':
+        $entrega->getImprimir(); //entrega/{boleta_ent_id}/imprimir/ -> formato de impresion 2
         $entrega->getBoleta(); //entrega/{boleta_ent_id}/
         echo json_encode(responseHTTP::status404());
         break;

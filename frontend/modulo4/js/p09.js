@@ -397,7 +397,29 @@ function mostrarBoleta(filas) {
     });
     tabla.appendChild(tbody);
     caja.appendChild(tabla);
+    // boton Imprimir (Formato de impresion 2), igual que en P06
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'boton-secundario';
+    btn.textContent = 'Imprimir';
+    btn.style.marginTop = '10px';
+    btn.onclick = () => imprimirEntrega(filas[0].boleta_ent_id);
+    caja.appendChild(btn);
     mostrar('boletaEntrega', true);
+}
+
+// GET entrega/{id}/imprimir/ -> abre el formato en otra pestaña para imprimir o guardar como PDF
+async function imprimirEntrega(id) {
+    const ventana = window.open('', '_blank');
+    try {
+        const resp = await fetch(CONFIG.API_BASE + 'entrega/' + id + '/imprimir/', { headers: { 'Authorization': 'Bearer ' + token } });
+        if (!resp.ok) throw new Error('No se pudo generar el formato de impresión');
+        const html = await resp.text();
+        ventana.location.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    } catch (e) {
+        ventana.close();
+        mensaje('msgEntrega', e.message, 'error');
+    }
 }
 
 // Boton "Marcar como no entregada" (CU13 2a) -> PATCH parada/{id}/

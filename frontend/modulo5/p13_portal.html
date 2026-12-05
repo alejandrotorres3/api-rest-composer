@@ -60,7 +60,10 @@
       <table style="margin-top:10px;max-width:340px;margin-left:auto">
         <tbody id="tblTotales"></tbody>
       </table>
-      <div class="botones"><button class="btn sec" id="btnDescargar" type="button">Descargar detalle</button></div>
+      <div class="botones">
+        <button class="btn sec" id="btnDescargar" type="button">Descargar detalle</button>
+        <button class="btn" id="btnImprimir" type="button">Imprimir factura</button>
+      </div>
     </div>
   </div>
 </main>
@@ -169,6 +172,9 @@ function descargar(){
   a.click();
 }
 $('btnDescargar').onclick = descargar;
+
+// Imprimir factura: Formato de impresion 3 (GET portal/{id}/imprimir/, solo sus facturas)
+$('btnImprimir').onclick = () => { if(facturaActual) imprimirFormato('portal/' + facturaActual.factura_id + '/imprimir/'); };
 
 iniciar();
 </script>

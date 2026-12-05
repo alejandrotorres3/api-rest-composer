@@ -5,9 +5,11 @@ namespace App\controllers;
 
 use App\config\responseHTTP;
 use App\config\Security;
+use App\config\accesoRol;
 use App\models\loteModel;
 
 class loteController{
+    const PLANTA = 3; //rol Personal de planta (tabla roles)
     private $method;
     private $route;
     private $params;
@@ -18,6 +20,8 @@ class loteController{
     private static $validar_numero = '/^[1-9][0-9]*$/'; //ids mayores a 0
     private static $validar_decimal = '/^[0-9]+(\.[0-9]{1,2})?$/'; //numeros con hasta 2 decimales
     private static $estados_etapa = ['pendiente', 'en_proceso', 'completada', 'reproceso']; //estados que usaba el modulo
+    private static $etapas_control = ['Clasificación', 'Lavado', 'Secado', 'Planchado', 'Empaque']; //etapas de P08, en orden
+    private static $unidades_quimicos = ['ml', 'l', 'g']; //unidades de los quimicos en P07
 
     public function __construct($method,$route,$params,$data,$headers){
         $this->method = $method;
@@ -159,6 +163,113 @@ class loteController{
                 new loteModel(['etapa_id' => $id]);
                 echo json_encode(loteModel::eliminarEtapa());
             }
+            exit;
+        }
+    }
+
+    /*-------------------- P07 registro de ciclos y P08 control de produccion --------------------*/
+
+    //P07 y P08: solo personal de planta, administrador y supervisor (revisa tambien el token)
+    private function rolPlanta(){
+        accesoRol::validar($this->headers, [accesoRol::ADMINISTRADOR, accesoRol::SUPERVISOR, self::PLANTA]);
+    }
+
+    //GET lote/maquinas/ -> maquinas con capacidad, estado y horas de uso
+    final public function getMaquinas($endpoint){
+        if($this->method == 'get' && $endpoint == $this->route){
+            $this->rolPlanta();
+            echo json_encode(loteModel::getMaquinas());
+            exit;
+        }
+    }
+
+    //GET lote/ordenes-pendientes/ -> ordenes Pendientes que no estan en ningun lote
+    final public function getOrdenesPendientes($endpoint){
+        if($this->method == 'get' && $endpoint == $this->route){
+            $this->rolPlanta();
+            echo json_encode(loteModel::getOrdenesPendientes());
+            exit;
+        }
+    }
+
+    //GET lote/ciclos/ -> lista de lotes con orden, maquina, peso, consumos y costo
+    final public function getCiclos($endpoint){
+        if($this->method == 'get' && $endpoint == $this->route){
+            $this->rolPlanta();
+            echo json_encode(loteModel::getCiclos());
+            exit;
+        }
+    }
+
+    //GET lote/control/ -> ordenes en proceso (con su lote) y etapas iniciadas
+    final public function getControl($endpoint){
+        if($this->method == 'get' && $endpoint == $this->route){
+            $this->rolPlanta();
+            echo json_encode(loteModel::getControl());
+            exit;
+        }
+    }
+
+    //POST lote/ciclo/ -> registrar el ciclo de lavado de una orden (P07)
+    //{"orden_id":3, "maquina_id":2, "programa":"Ropa blanca 60°C", "peso_kg":20, "duracion_min":90,
+    // "consumo_agua_litros":300, "consumo_energia_kwh":25, "quimicos_cantidad":1.5, "quimicos_unidad":"l", "costo_quimicos":150}
+    final public function postCiclo($endpoint){
+        if($this->method == 'post' && $endpoint == $this->route){
+            $this->rolPlanta();
+            $d = $this->data;
+            $consumos = ['consumo_agua_litros', 'consumo_energia_kwh', 'quimicos_cantidad', 'costo_quimicos'];
+            $faltan = false;
+            foreach(array_merge(['orden_id', 'maquina_id', 'programa', 'peso_kg', 'duracion_min', 'quimicos_unidad'], $consumos) as $c){
+                if(!isset($d[$c]) || trim((string)$d[$c]) === ''){ $faltan = true; }
+            }
+            $negativo = false; //los consumos no pueden ser negativos ni letras
+            foreach($consumos as $c){
+                if(isset($d[$c]) && !preg_match(self::$validar_decimal, (string)$d[$c])){ $negativo = true; }
+            }
+            if($faltan){
+                echo json_encode(responseHTTP::status400('Todos los campos son requeridos: orden, maquina, programa, peso, duracion, agua, energia, quimicos (cantidad y unidad) y costo de quimicos.'));
+            }else if(!preg_match(self::$validar_numero, (string)$d['orden_id']) || !preg_match(self::$validar_numero, (string)$d['maquina_id'])){
+                echo json_encode(responseHTTP::status400('Debe elegir una orden y una maquina validas.'));
+            }else if(mb_strlen(trim($d['programa'])) > 50){
+                echo json_encode(responseHTTP::status400('El programa de lavado no puede pasar de 50 caracteres.'));
+            }else if(!preg_match(self::$validar_decimal, (string)$d['peso_kg']) || $d['peso_kg'] <= 0){
+                echo json_encode(responseHTTP::status400('El peso del lote debe ser un numero mayor que 0.'));
+            }else if(!preg_match(self::$validar_numero, (string)$d['duracion_min']) || $d['duracion_min'] > 1440){
+                echo json_encode(responseHTTP::status400('La duracion del ciclo debe ser en minutos, de 1 a 1440.'));
+            }else if($negativo){
+                echo json_encode(responseHTTP::status400('El agua, la energia y los quimicos no pueden ser negativos (maximo 2 decimales).'));
+            }else if(!in_array($d['quimicos_unidad'], self::$unidades_quimicos)){
+                echo json_encode(responseHTTP::status400('La unidad de los quimicos debe ser ml, l o g.'));
+            }else{
+                echo json_encode(loteModel::registrarCiclo($d));
+            }
+            exit;
+        }
+    }
+
+    //POST lote/etapa/iniciar/ -> {"lote_id":4, "etapa":"Clasificación", "operador_id":5} (P08)
+    final public function postIniciarEtapa($endpoint){
+        if($this->method == 'post' && $endpoint == $this->route){
+            $this->rolPlanta();
+            $d = $this->data;
+            if(empty($d['lote_id']) || empty($d['etapa']) || empty($d['operador_id'])){
+                echo json_encode(responseHTTP::status400('Los campos lote_id, etapa y operador_id son requeridos.'));
+            }else if(!preg_match(self::$validar_numero, (string)$d['lote_id']) || !preg_match(self::$validar_numero, (string)$d['operador_id'])){
+                echo json_encode(responseHTTP::status400('Debe enviar un lote y un operador validos.'));
+            }else if(!in_array($d['etapa'], self::$etapas_control)){
+                echo json_encode(responseHTTP::status400('La etapa debe ser: '.implode(', ', self::$etapas_control).'.'));
+            }else{
+                echo json_encode(loteModel::iniciarEtapa((int)$d['lote_id'], $d['etapa'], (int)$d['operador_id']));
+            }
+            exit;
+        }
+    }
+
+    //PATCH lote/etapa/{id}/finalizar/ -> finalizar una etapa (P08)
+    final public function patchFinalizarEtapa(){
+        if($this->method == 'patch' && preg_match('#^lote/etapa/([0-9]+)/finalizar/$#', $this->route, $coincide)){
+            $this->rolPlanta();
+            echo json_encode(loteModel::finalizarEtapa((int)$coincide[1]));
             exit;
         }
     }

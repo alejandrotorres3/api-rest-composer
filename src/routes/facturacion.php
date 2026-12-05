@@ -14,6 +14,7 @@ $app = new facturacionController($method, $route, $data, $headers);
 switch($method){
     case 'get':
         $app->getPendientes('facturacion/pendientes/'); //?cliente_id=&mes=&anio= -> que hay para facturar
+        $app->getImprimir(); //facturacion/{id}/imprimir/ -> formato de impresion 3
         break;
     case 'post':
         $app->postGenerar('facturacion/generar/'); //genera la factura del mes con su detalle

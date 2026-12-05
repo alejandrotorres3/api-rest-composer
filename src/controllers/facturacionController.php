@@ -65,4 +65,17 @@ class facturacionController{
             exit;
         }
     }
+
+    //GET facturacion/{id}/imprimir/ -> Formato de impresion 3 en HTML (P11)
+    final public function getImprimir(){
+        if($this->method == 'get' && preg_match('#^facturacion/([0-9]+)/imprimir/$#', $this->route, $coincide)){
+            accesoRol::validar($this->headers, [self::FACTURACION, accesoRol::ADMINISTRADOR]);
+            $datos = facturacionModel::impresion((int)$coincide[1]);
+            if($datos === null){
+                echo json_encode(responseHTTP::status404('La factura no existe o esta anulada'));
+                exit;
+            }
+            facturacionModel::mostrarImpresion($datos);
+        }
+    }
 }

@@ -12,6 +12,7 @@ class tipoPrendaModel extends connectionDB{
     private static $nombre;
     private static $peso_promedio_kg;
     private static $tratamiento;
+    private static $tarifa_especial;
 
     //constructor
     public function __construct(array $data){
@@ -20,17 +21,21 @@ class tipoPrendaModel extends connectionDB{
         self::$peso_promedio_kg = $data['peso_promedio_kg'] ?? null;
         //si no mandan tratamiento se guarda vacio (NULL)
         self::$tratamiento = (isset($data['tratamiento']) && trim($data['tratamiento']) !== '') ? trim($data['tratamiento']) : null;
+        //la tarifa especial es opcional: si no viene se guarda NULL
+        self::$tarifa_especial = (isset($data['tarifa_especial']) && $data['tarifa_especial'] !== '') ? $data['tarifa_especial'] : null;
     }
     //metodos gets
     final public static function getTipoPrendaId(){return self::$tipo_prenda_id;}
     final public static function getNombre(){return self::$nombre;}
     final public static function getPesoPromedio(){return self::$peso_promedio_kg;}
     final public static function getTratamiento(){return self::$tratamiento;}
+    final public static function getTarifaEspecial(){return self::$tarifa_especial;}
     //metodos set
     final public static function setTipoPrendaId($tipo_prenda_id){self::$tipo_prenda_id = $tipo_prenda_id;}
     final public static function setNombre($nombre){self::$nombre = $nombre;}
     final public static function setPesoPromedio($peso){self::$peso_promedio_kg = $peso;}
     final public static function setTratamiento($tratamiento){self::$tratamiento = $tratamiento;}
+    final public static function setTarifaEspecial($tarifa){self::$tarifa_especial = $tarifa;}
 
     //CREATE: registrar un tipo de prenda
     final public static function post(){
@@ -41,11 +46,12 @@ class tipoPrendaModel extends connectionDB{
 
         try {
             $con = self::getConnection();
-            $stmt = $con->prepare("CALL sp_registrar_tipo_prenda(:nombre, :peso, :tratamiento)");
+            $stmt = $con->prepare("CALL sp_registrar_tipo_prenda(:nombre, :peso, :tratamiento, :tarifa)");
             $stmt->execute([
                 ':nombre' => self::getNombre(),
                 ':peso' => self::getPesoPromedio(),
-                ':tratamiento' => self::getTratamiento()
+                ':tratamiento' => self::getTratamiento(),
+                ':tarifa' => self::getTarifaEspecial()
             ]);
             $res = responseHTTP::status201('El tipo de prenda se registro exitosamente!');
             $res['data'] = $stmt->fetch(); //devolvemos el id
@@ -87,12 +93,13 @@ class tipoPrendaModel extends connectionDB{
 
         try {
             $con = self::getConnection();
-            $stmt = $con->prepare("CALL sp_actualizar_tipo_prenda(:id, :nombre, :peso, :tratamiento)");
+            $stmt = $con->prepare("CALL sp_actualizar_tipo_prenda(:id, :nombre, :peso, :tratamiento, :tarifa)");
             $stmt->execute([
                 ':id' => self::getTipoPrendaId(),
                 ':nombre' => self::getNombre(),
                 ':peso' => self::getPesoPromedio(),
-                ':tratamiento' => self::getTratamiento()
+                ':tratamiento' => self::getTratamiento(),
+                ':tarifa' => self::getTarifaEspecial()
             ]);
             return responseHTTP::status200('El tipo de prenda se actualizo exitosamente!');
         } catch (\PDOException $e) {

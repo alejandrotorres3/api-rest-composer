@@ -7,6 +7,7 @@ use App\config\responseHTTP;
 use App\config\Security;
 use App\config\accesoRol;
 use App\models\portalModel;
+use App\models\facturacionModel;
 
 class portalController{
     private $method;
@@ -69,6 +70,19 @@ class portalController{
                 echo json_encode(portalModel::getFactura($clienteId, $this->params[1]));
             }
             exit;
+        }
+    }
+
+    //GET portal/{id}/imprimir/ -> Formato de impresion 3, solo si la factura es del cliente del token
+    final public function getImprimir(){
+        if($this->method == 'get' && preg_match('#^portal/([0-9]+)/imprimir/$#', $this->route, $coincide)){
+            $clienteId = $this->clienteDelToken();
+            $datos = facturacionModel::impresion((int)$coincide[1]);
+            if($datos === null || (int)$datos['factura']['cliente_id'] !== $clienteId){
+                echo json_encode(responseHTTP::status404('La factura no existe o no es suya.'));
+                exit;
+            }
+            facturacionModel::mostrarImpresion($datos);
         }
     }
 }
