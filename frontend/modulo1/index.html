@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P02 Menú principal</title>
+<!-- usamos los mismos estilos del Modulo 2 -->
+<link rel="stylesheet" href="../modulo2/estilos.css">
+<style>
+  /* tarjetas del menu */
+  .menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+  .menu a{display:block;text-decoration:none;color:inherit}
+  .menu a:hover .tarjeta{border-color:var(--azul)}
+  .menu h3{margin:0 0 6px;color:var(--azul)}
+  .menu p{margin:0;color:var(--gris);font-size:14px}
+</style>
+</head>
+<body>
+<header></header>
+<main>
+  <h2>P02 · Menú principal</h2>
+  <div id="msg" class="mensaje"></div>
+  <div id="menu" class="menu"></div>
+</main>
+
+<!-- funciones compartidas (Sesion, api, encabezado) del Modulo 2 -->
+<script src="../modulo2/app.js"></script>
+<script>
+// Opciones del menu: cada una dice que roles la pueden ver
+// Roles: 1 Administrador, 2 Conductor, 3 Planta, 4 Supervisor, 5 Facturacion, 6 Cliente
+const OPCIONES = [
+  { titulo: 'P05 · Recolección y conteo', texto: 'Registrar la recolección y emitir la boleta.', url: '../modulo2/index.html', roles: [2] },
+  { titulo: 'Boletas de recolección', texto: 'Consultar las boletas y su estado.', url: '../modulo2/index.html', roles: [1, 4, 6] },
+  { titulo: 'P09 · Rutas y entregas', texto: 'Planificar rutas, entregas y conciliación.', url: '../modulo4/p09_rutas.html', roles: [2, 4] },
+  { titulo: 'Usuarios', texto: 'Listar, registrar, editar y eliminar usuarios.', url: 'usuarios.html', roles: [1] }
+];
+
+function iniciar(){
+  // si no hay sesion lo mandamos al login (P01 del Modulo 2)
+  if(!Sesion.token || !Sesion.usuario){ location.href = '../modulo2/index.html'; return; }
+  encabezado('Menú principal');
+
+  const rol = Sesion.usuario.rol_id;
+  const mias = OPCIONES.filter(o => o.roles.includes(rol)); //solo las opciones de su rol
+
+  if(mias.length === 0){
+    mostrarMensaje(document.getElementById('msg'), 'aviso', 'Todavía no hay pantallas para su rol.');
+    return;
+  }
+  document.getElementById('menu').innerHTML = mias.map(o => `
+    <a href="${o.url}">
+      <div class="tarjeta">
+        <h3>${esc(o.titulo)}</h3>
+        <p>${esc(o.texto)}</p>
+      </div>
+    </a>`).join('');
+}
+
+iniciar();
+</script>
+</body>
+</html>

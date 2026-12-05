@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestión de usuarios</title>
+<!-- usamos los mismos estilos del Modulo 2 -->
+<link rel="stylesheet" href="../modulo2/estilos.css">
+<style>
+  main{max-width:1000px}
+  td .btn{padding:5px 10px;font-size:13px}
+</style>
+</head>
+<body>
+<header></header>
+<main>
+  <div class="botones" style="justify-content:flex-start;margin-top:0">
+    <a href="index.html"><button class="btn sec" type="button">← Menú principal</button></a>
+  </div>
+  <h2>Gestión de usuarios</h2>
+  <div id="msg" class="mensaje"></div>
+
+  <div id="contenido" class="oculto">
+    <!-- Formulario para registrar o editar -->
+    <div class="tarjeta">
+      <h3 id="tituloForm" style="margin-top:0">Registrar usuario</h3>
+      <form id="frmUsuario">
+        <input type="hidden" id="usuario_id">
+        <div class="rejilla">
+          <div><label for="nombre_usuario">Nombre de usuario</label><input id="nombre_usuario" maxlength="50"></div>
+          <div><label for="nombre_completo">Nombre completo</label><input id="nombre_completo" maxlength="100"></div>
+          <div><label for="correo">Correo</label><input id="correo" type="email" maxlength="100"></div>
+          <div><label for="rol">Rol</label>
+            <select id="rol">
+              <option value="1">Administrador del sistema</option>
+              <option value="2">Conductor/recolector</option>
+              <option value="3">Personal de planta</option>
+              <option value="4">Supervisor de la lavandería</option>
+              <option value="5">Personal de facturación</option>
+              <option value="6">Cliente</option>
+            </select>
+          </div>
+          <div id="cajaCliente" class="oculto"><label for="cliente_id">Cliente</label><select id="cliente_id"></select></div>
+          <div class="soloNuevo"><label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="new-password"></div>
+          <div class="soloNuevo"><label for="confirmaClave">Confirmar contraseña</label><input id="confirmaClave" type="password" autocomplete="new-password"></div>
+        </div>
+        <div class="botones">
+          <button class="btn sec" id="btnLimpiar" type="button">Cancelar</button>
+          <button class="btn" id="btnGuardar" type="submit">Guardar</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Lista de usuarios activos -->
+    <div class="tarjeta">
+      <table>
+        <thead><tr><th>ID</th><th>Usuario</th><th>Nombre completo</th><th>Correo</th><th>Rol</th><th>Cliente</th><th></th></tr></thead>
+        <tbody id="tblUsuarios"><tr><td colspan="7" class="vacio">Cargando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<!-- funciones compartidas (Sesion, api, encabezado) del Modulo 2 -->
+<script src="../modulo2/app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const msg = $('msg');
+let usuarios = []; //lista que trae GET user/
+
+async function iniciar(){
+  // si no hay sesion lo mandamos al login
+  if(!Sesion.token || !Sesion.usuario){ location.href = '../modulo2/index.html'; return; }
+  encabezado('Usuarios');
+  // esta pantalla es solo para el administrador
+  if(Sesion.usuario.rol_id !== 1){
+    mostrarMensaje(msg, 'error', 'Solo el administrador puede gestionar usuarios.');
+    return;
+  }
+  $('contenido').classList.remove('oculto');
+  await cargarClientes();
+  await cargarUsuarios();
+}
+
+// llena la lista de clientes (para el rol Cliente)
+async function cargarClientes(){
+  try{
+    const r = await api('cliente/');
+    $('cliente_id').innerHTML = r.data.map(c => `<option value="${c.cliente_id}">${esc(c.nombre)}</option>`).join('');
+  }catch(e){ mostrarMensaje(msg, 'error', 'No se pudieron cargar los clientes: ' + e.message); }
+}
+
+// GET user/ -> lista de usuarios activos
+async function cargarUsuarios(){
+  try{
+    const r = await api('user/');
+    usuarios = r.data;
+    $('tblUsuarios').innerHTML = usuarios.length ? usuarios.map(u => `
+      <tr>
+        <td>${u.usuario_id}</td>
+        <td>${esc(u.nombre_usuario)}</td>
+        <td>${esc(u.nombre_completo)}</td>
+        <td>${esc(u.correo)}</td>
+        <td>${esc(u.rol)}</td>
+        <td>${esc(u.cliente || '')}</td>
+        <td style="white-space:nowrap">
+          <button class="btn sec" type="button" onclick="editar(${u.usuario_id})">Editar</button>
+          <button class="btn peligro" type="button" onclick="eliminar(${u.usuario_id})">Eliminar</button>
+        </td>
+      </tr>`).join('') : '<tr><td colspan="7" class="vacio">No hay usuarios registrados</td></tr>';
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+// muestra la lista de clientes solo si el rol es Cliente (6)
+function revisarRol(){
+  $('cajaCliente').classList.toggle('oculto', $('rol').value !== '6');
+}
+$('rol').onchange = revisarRol;
+
+// deja el formulario listo para registrar
+function limpiar(){
+  $('frmUsuario').reset();
+  $('usuario_id').value = '';
+  $('nombre_usuario').disabled = false;
+  document.querySelectorAll('.soloNuevo').forEach(el => el.classList.remove('oculto'));
+  $('tituloForm').textContent = 'Registrar usuario';
+  revisarRol();
+}
+$('btnLimpiar').onclick = limpiar;
+
+// pasa los datos del usuario al formulario para editarlo
+function editar(id){
+  const u = usuarios.find(x => x.usuario_id == id);
+  if(!u) return;
+  $('usuario_id').value = u.usuario_id;
+  $('nombre_usuario').value = u.nombre_usuario;
+  $('nombre_usuario').disabled = true; //el nombre de usuario no se cambia
+  $('nombre_completo').value = u.nombre_completo;
+  $('correo').value = u.correo;
+  $('rol').value = u.rol_id;
+  if(u.cliente_id) $('cliente_id').value = u.cliente_id;
+  document.querySelectorAll('.soloNuevo').forEach(el => el.classList.add('oculto')); //la clave se cambia con PATCH
+  $('tituloForm').textContent = 'Editar usuario #' + u.usuario_id;
+  revisarRol();
+  window.scrollTo(0, 0);
+}
+
+// POST user/ (nuevo) o PUT user/ (editar)
+$('frmUsuario').onsubmit = async ev => {
+  ev.preventDefault();
+  const id = $('usuario_id').value;
+  const datos = {
+    nombre_completo: $('nombre_completo').value.trim(),
+    correo: $('correo').value.trim(),
+    rol: $('rol').value,
+    cliente_id: $('rol').value === '6' ? $('cliente_id').value : null
+  };
+  try{
+    let r;
+    if(id){
+      datos.usuario_id = id;
+      r = await api('user/', { method: 'PUT', body: datos });
+    }else{
+      datos.nombre_usuario = $('nombre_usuario').value.trim();
+      datos.clave = $('clave').value;
+      datos.confirmaClave = $('confirmaClave').value;
+      r = await api('user/', { method: 'POST', body: datos });
+    }
+    mostrarMensaje(msg, 'ok', r.message);
+    limpiar();
+    await cargarUsuarios();
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+};
+
+// DELETE user/ -> borrado logico (el usuario queda inactivo)
+async function eliminar(id){
+  if(!confirm('¿Eliminar el usuario #' + id + '? Ya no podrá iniciar sesión.')) return;
+  try{
+    const r = await api('user/', { method: 'DELETE', body: { usuario_id: id } });
+    mostrarMensaje(msg, 'ok', r.message);
+    await cargarUsuarios();
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+iniciar();
+</script>
+</body>
+</html>

@@ -57,20 +57,23 @@ class Security {
 
     /*Validamos que el JWT sea correcto*/
     //recibimos la KEY para decifrar nuestro JWT
-    final public static function validateTokenJwt(string $key)
+    final public static function validateTokenJwt(string $key, ?array $token = null)
     {
         //usaremos el metodo getallheaders() que recupera todas las cabeceras de petición HTTP
-        //buscamos la cabecera Authorization, si no existe se detiene y manda un mensaje de error
-        if (!isset(getallheaders()['Authorization'])) {
+        //(o el array de cabeceras que reciba el metodo, como indica el manual)
+        //buscamos la cabecera Authorization sin importar mayusculas/minusculas:
+        //Thunder Client la envia como 'authorization' y Postman/Insomnia como 'Authorization'
+        $headers = array_change_key_case($token ?? getallheaders(), CASE_LOWER);
+        if (!isset($headers['authorization'])) {
             //echo "El token de acceso es requerido";
-            die(json_encode(responseHTTP::status400()));
+            die(json_encode(responseHTTP::status400('El token de acceso es requerido')));
             exit;
         }
         try {
             //recibimos el token de acceso y creamos el array
             // $token = "Bearer token"; posicion 0 y posicion 1
-            $jwt = explode(" " ,getallheaders()['Authorization']);
-            $data = JWT::decode($jwt[1],new Key($key,'HS256')); //param1: token, param2: clave, param3: algoritmo
+            $jwt = explode(" " ,trim($headers['authorization']));
+            $data = JWT::decode($jwt[1] ?? '',new Key($key,'HS256')); //param1: token, param2: clave, param3: algoritmo
 
             self::$jwt_data = $data; //guardamos el jwt decodificado y lo retornamos
             return $data;

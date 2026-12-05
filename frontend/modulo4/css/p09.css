@@ -1,0 +1,117 @@
+/* =====================================================================
+   P09 Rutas, entrega y conciliacion - estilos (sin frameworks)
+   ===================================================================== */
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 15px;
+    color: #1f2933;
+    background: #f3f5f7;
+}
+
+/* Encabezado comun */
+.encabezado {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 20px;
+    background: #1d4e89;
+    color: #ffffff;
+}
+.sistema { font-weight: bold; font-size: 18px; }
+.usuario { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.contenido { max-width: 1100px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 22px; margin: 8px 0 16px; }
+h2 { font-size: 18px; margin: 0 0 12px; color: #1d4e89; }
+h3 { font-size: 16px; margin: 16px 0 8px; }
+
+/* Cada bloque de la pantalla */
+.tarjeta {
+    background: #ffffff;
+    border: 1px solid #d9e0e7;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 20px;
+}
+
+/* Area de campos de entrada */
+.campos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+}
+label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+label.ancho { grid-column: span 2; }
+input, select, textarea {
+    font: inherit;
+    padding: 7px 8px;
+    border: 1px solid #b8c4cf;
+    border-radius: 5px;
+    background: #ffffff;
+    font-weight: normal;
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid #8fb3e0; border-color: #1d4e89; }
+td input { width: 100px; }
+
+/* Tablas */
+table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 14px; }
+th, td { border-bottom: 1px solid #e3e8ed; padding: 7px 8px; text-align: left; }
+th { background: #eef2f6; }
+td.vacio { color: #6b7785; text-align: center; font-style: italic; }
+td.numero, th.numero { text-align: right; }
+.diferencia-cero { color: #1b7f3b; font-weight: 600; }
+.diferencia-alerta { color: #b42318; font-weight: 600; }
+
+/* Botones de accion en la parte inferior */
+.botones { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+button {
+    font: inherit;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 5px;
+    background: #1d4e89;
+    color: #ffffff;
+    cursor: pointer;
+}
+button:hover { background: #163c69; }
+button:disabled { background: #9aa8b5; cursor: wait; }
+.boton-secundario { background: #e3e9f0; color: #1d4e89; }
+.boton-secundario:hover { background: #cfd9e4; }
+.encabezado .boton-secundario { background: #ffffff; }
+.boton-peligro { background: #b42318; }
+.boton-peligro:hover { background: #8f1c13; }
+.enlace { background: none; color: #1d4e89; padding: 4px 0; text-decoration: underline; cursor: pointer; }
+.enlace:hover { background: none; color: #163c69; }
+
+/* Recuadro de firma */
+.firma { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+#canvasFirma {
+    width: 100%;
+    max-width: 400px;
+    height: 150px;
+    border: 2px dashed #8a99a8;
+    border-radius: 5px;
+    background: #ffffff;
+    touch-action: none; /* para firmar con el dedo sin mover la pagina */
+}
+
+/* Mensajes */
+.mensaje { padding: 10px 12px; border-radius: 5px; margin: 8px 0; }
+.mensaje.ok { background: #e6f4ea; color: #14532d; border: 1px solid #a7d7b4; }
+.mensaje.error { background: #fdecea; color: #7a1a12; border: 1px solid #f2b8b2; }
+.mensaje.info { background: #eef4fb; color: #1d4e89; border: 1px solid #bcd3ee; }
+.detalle-ruta { color: #4b5866; margin: 0 0 8px; }
+
+.oculto { display: none !important; }
+
+@media (max-width: 600px) {
+    label.ancho { grid-column: span 1; }
+    .botones { justify-content: stretch; }
+    .botones button { flex: 1; }
+}

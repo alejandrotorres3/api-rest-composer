@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>P09 Rutas, entrega y conciliación</title>
+    <link rel="stylesheet" href="css/p09.css">
+</head>
+<body>
+
+<!-- ENCABEZADO COMUN (G6 9a): nombre del sistema, usuario conectado y Cerrar sesion -->
+<header class="encabezado">
+    <div class="sistema">Lavandería Industrial</div>
+    <div class="usuario">
+        <span id="usuarioConectado">Sin sesión</span>
+        <button type="button" class="boton-secundario" id="btnMenu">Menú</button>
+        <button type="button" class="boton-secundario" id="btnCerrarSesion">Cerrar sesión</button>
+    </div>
+</header>
+
+<main class="contenido">
+    <h1>P09 Rutas, entrega y conciliación</h1>
+
+    <!-- Aviso cuando no hay sesion o el rol no tiene acceso -->
+    <div id="avisoSesion" class="mensaje error oculto"></div>
+
+    <!-- =============================================================
+         1. PLANIFICAR RUTA (CU12) - Supervisor
+         ============================================================= -->
+    <section id="seccionPlanificar" class="tarjeta oculto">
+        <h2>Planificar ruta</h2>
+        <div class="campos">
+            <label>Ruta
+                <input type="text" id="rutaNombre" maxlength="30" placeholder="RUTA-NORTE-02">
+            </label>
+            <label>Fecha
+                <input type="date" id="rutaFecha">
+            </label>
+            <label>Hora de inicio
+                <input type="time" id="rutaHoraInicio">
+            </label>
+            <label>Hora de fin
+                <input type="time" id="rutaHoraFin">
+            </label>
+            <label>Zona
+                <select id="rutaZona"></select>
+            </label>
+            <label>Vehículo
+                <select id="rutaVehiculo"></select>
+            </label>
+            <label>Conductor
+                <select id="rutaConductor"></select>
+            </label>
+        </div>
+
+        <h3>Paradas</h3>
+        <div class="campos">
+            <label>Cliente
+                <select id="paradaCliente"></select>
+            </label>
+            <label>Tipo de parada
+                <select id="paradaTipo">
+                    <option value="Recolección">Recolección</option>
+                    <option value="Entrega">Entrega</option>
+                </select>
+            </label>
+            <label id="grupoOrden" class="oculto">Orden de trabajo
+                <select id="paradaOrden"></select>
+            </label>
+            <label>Orden de visita
+                <input type="number" id="paradaOrdenVisita" min="1" value="1">
+            </label>
+            <label>Hora estimada
+                <input type="time" id="paradaHora">
+            </label>
+        </div>
+
+        <table>
+            <thead>
+                <tr><th>Orden de visita</th><th>Cliente</th><th>Tipo</th><th>Orden de trabajo</th><th>Hora estimada</th><th></th></tr>
+            </thead>
+            <tbody id="tablaParadasNuevas">
+                <tr><td colspan="6" class="vacio">Todavía no hay paradas.</td></tr>
+            </tbody>
+        </table>
+
+        <div id="msgPlanificar" class="mensaje oculto"></div>
+        <div class="botones">
+            <button type="button" id="btnAgregarParada" class="boton-secundario">Agregar parada</button>
+            <button type="button" id="btnGuardarRuta">Guardar ruta</button>
+        </div>
+    </section>
+
+    <!-- =============================================================
+         2. RUTAS DEL DIA Y LISTA DE PARADAS (P09 tabla) - Supervisor y Conductor
+         ============================================================= -->
+    <section id="seccionRutas" class="tarjeta oculto">
+        <h2>Rutas del día</h2>
+        <div class="campos">
+            <label>Fecha
+                <input type="date" id="consultaFecha">
+            </label>
+            <label>Ruta
+                <select id="consultaRuta"></select>
+            </label>
+        </div>
+        <p id="datosRuta" class="detalle-ruta"></p>
+
+        <table>
+            <thead>
+                <tr><th>Parada</th><th>Cliente</th><th>Tipo</th><th>Piezas recibidas</th><th>Piezas entregadas</th><th>Diferencia</th><th>Estado</th></tr>
+            </thead>
+            <tbody id="tablaParadas">
+                <tr><td colspan="7" class="vacio">Seleccione una ruta.</td></tr>
+            </tbody>
+        </table>
+        <div id="msgRutas" class="mensaje oculto"></div>
+    </section>
+
+    <!-- =============================================================
+         3. REGISTRAR ENTREGA (CU13) - Conductor
+         ============================================================= -->
+    <section id="seccionEntrega" class="tarjeta oculto">
+        <h2>Registrar entrega</h2>
+        <div class="campos">
+            <label>Parada a entregar
+                <select id="entregaParada"></select>
+            </label>
+        </div>
+
+        <table>
+            <thead>
+                <tr><th>Tipo de prenda</th><th>Piezas recibidas</th><th>Cantidad entregada</th><th>Diferencia</th></tr>
+            </thead>
+            <tbody id="tablaPrendas">
+                <tr><td colspan="4" class="vacio">Seleccione una parada.</td></tr>
+            </tbody>
+        </table>
+
+        <div class="campos">
+            <div class="firma">
+                <span>Firma del cliente de conformidad</span>
+                <canvas id="canvasFirma" width="400" height="150"></canvas>
+                <button type="button" id="btnBorrarFirma" class="enlace">Borrar firma</button>
+            </div>
+            <label class="ancho">Observación
+                <textarea id="entregaObservacion" maxlength="255" rows="3"></textarea>
+            </label>
+            <label>Motivo de entrega fallida
+                <select id="entregaMotivo">
+                    <option value="">-- Solo si no se entrega --</option>
+                    <option value="Cliente ausente">Cliente ausente</option>
+                    <option value="Local cerrado">Local cerrado</option>
+                    <option value="Rechazó la entrega">Rechazó la entrega</option>
+                    <option value="Otro">Otro</option>
+                </select>
+            </label>
+        </div>
+
+        <div id="msgEntrega" class="mensaje oculto"></div>
+        <div id="boletaEntrega" class="oculto"></div>
+        <div class="botones">
+            <button type="button" id="btnNoEntregada" class="boton-peligro">Marcar como no entregada</button>
+            <button type="button" id="btnRegistrarEntrega">Registrar entrega</button>
+        </div>
+    </section>
+
+    <!-- =============================================================
+         4. CONCILIACION (CU14) - Supervisor
+         ============================================================= -->
+    <section id="seccionConciliar" class="tarjeta oculto">
+        <h2>Conciliación de piezas recibidas vs entregadas</h2>
+        <div class="campos">
+            <label>Cliente
+                <select id="concCliente"></select>
+            </label>
+            <label>Período desde
+                <input type="date" id="concDesde">
+            </label>
+            <label>Período hasta
+                <input type="date" id="concHasta">
+            </label>
+        </div>
+
+        <table>
+            <thead>
+                <tr><th>Orden</th><th>Boleta de entrega</th><th>Fecha de entrega</th><th>Tipo de prenda</th><th>Recibidas</th><th>Entregadas</th><th>Diferencia</th><th>Estado</th></tr>
+            </thead>
+            <tbody id="tablaConciliacion">
+                <tr><td colspan="8" class="vacio">Seleccione cliente y período.</td></tr>
+            </tbody>
+        </table>
+
+        <div id="msgConciliar" class="mensaje oculto"></div>
+        <a id="enlaceReclamos" class="enlace oculto" href="#">Registrar reclamo en P10 Reclamos</a>
+        <div class="botones">
+            <button type="button" id="btnReporte" class="boton-secundario">Reporte de diferencias</button>
+            <button type="button" id="btnConciliar">Conciliar</button>
+        </div>
+    </section>
+</main>
+
+<script src="js/config.js"></script>
+<script src="js/p09.js"></script>
+</body>
+</html>

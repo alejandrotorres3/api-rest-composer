@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P05 Recolección y conteo</title>
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header></header>
+<main>
+  <div id="msg" class="mensaje"></div>
+
+  <!-- Inicio de sesion (solo para probar el modulo; la pantalla oficial P01 es del Modulo 1) -->
+  <section id="vistaLogin" class="tarjeta login oculto">
+    <h2>Iniciar sesión</h2>
+    <form id="frmLogin">
+      <label for="usuario">Usuario</label>
+      <input id="usuario" autocomplete="username" required>
+      <label for="clave" style="margin-top:10px">Contraseña</label>
+      <input id="clave" type="password" autocomplete="current-password" required>
+      <div class="botones"><button class="btn" type="submit">Ingresar</button></div>
+    </form>
+  </section>
+
+  <!-- P05 Recoleccion y conteo (Conductor/recolector) -->
+  <section id="vistaRecoleccion" class="oculto">
+    <h2 id="tituloP05">P05 · Recolección y conteo</h2>
+    <div id="pendientesSync" class="mensaje aviso pendientes"></div>
+
+    <div class="tarjeta">
+      <div class="rejilla">
+        <div>
+          <label for="parada">Cliente (paradas de la ruta del día)</label>
+          <select id="parada"></select>
+        </div>
+        <div><label>Fecha de recolección</label><input id="fecha" readonly></div>
+        <div><label>Ruta</label><input id="ruta" readonly></div>
+        <div><label>Conductor</label><input id="conductor" readonly></div>
+      </div>
+    </div>
+
+    <div class="tarjeta">
+      <div class="rejilla">
+        <div><label for="prenda">Tipo de prenda</label><select id="prenda"></select></div>
+        <div><label for="piezas">Cantidad de piezas</label><input id="piezas" type="number" min="1" step="1" inputmode="numeric"></div>
+        <div><label for="peso">Peso en kilogramos</label><input id="peso" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
+      </div>
+      <div class="botones"><button class="btn sec" id="btnAgregar" type="button">Agregar prenda</button></div>
+
+      <table style="margin-top:12px">
+        <thead><tr><th>Tipo de prenda</th><th class="n">Piezas</th><th class="n">Peso (kg)</th><th></th></tr></thead>
+        <tbody id="tblDetalle"><tr><td colspan="4" class="vacio">Aún no hay prendas registradas</td></tr></tbody>
+        <tfoot><tr><td>Totales</td><td class="n" id="totPiezas">0</td><td class="n" id="totPeso">0.00</td><td></td></tr></tfoot>
+      </table>
+
+      <label for="obs" style="margin-top:12px">Observaciones (prendas manchadas o dañadas desde el inicio)</label>
+      <textarea id="obs" rows="2" maxlength="255"></textarea>
+    </div>
+
+    <div class="botones">
+      <button class="btn sec" id="btnCancelar" type="button">Cancelar</button>
+      <button class="btn" id="btnGuardar" type="button">Guardar y emitir boleta</button>
+    </div>
+
+    <div class="tarjeta" style="margin-top:18px">
+      <h3 style="margin-top:0">Mis boletas de hoy</h3>
+      <table><thead><tr><th>Boleta</th><th>Cliente</th><th class="n">Piezas</th><th>Estado</th></tr></thead>
+      <tbody id="tblHoy"></tbody></table>
+    </div>
+  </section>
+
+  <!-- Lista de boletas (Supervisor / Administrador / Cliente) -->
+  <section id="vistaLista" class="oculto">
+    <h2>Boletas de recolección</h2>
+    <div class="tarjeta">
+      <div class="rejilla">
+        <div><label for="fEstado">Estado</label>
+          <select id="fEstado"><option value="">Todos</option><option>Pendiente de firma</option><option>Firmada</option><option>Anulada</option></select></div>
+        <div><label for="fFecha">Fecha</label><input id="fFecha" type="date"></div>
+      </div>
+      <div class="botones"><button class="btn" id="btnFiltrar" type="button">Consultar</button></div>
+    </div>
+    <div class="tarjeta">
+      <table><thead><tr><th>Boleta</th><th>Fecha</th><th>Cliente</th><th>Conductor</th><th class="n">Piezas</th><th class="n">Kg</th><th>Estado</th><th>Orden</th></tr></thead>
+      <tbody id="tblLista"></tbody></table>
+    </div>
+  </section>
+</main>
+
+<script src="app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const msg = $('msg');
+const COLA = 'm2_pendientes'; // recolecciones guardadas sin conexion (CU05 flujo 3a)
+let prendas = [], paradas = [], detalle = [];
+const corregirId = new URLSearchParams(location.search).get('corregir');
+
+/* ---------- Inicio ---------- */
+async function iniciar(){
+  encabezado('Recolección');
+  const u = Sesion.usuario;
+  if(!Sesion.token || !u){ $('vistaLogin').classList.remove('oculto'); return; }
+  if(u.rol_id === 2){ await iniciarP05(); } else { $('vistaLista').classList.remove('oculto'); cargarLista(); }
+}
+
+$('frmLogin').onsubmit = async ev => {
+  ev.preventDefault();
+  try{
+    const r = await api('auth/login/', { method:'POST', body:{ nombre_usuario: $('usuario').value.trim(), clave: $('clave').value } });
+    Sesion.guardar(r.data.token, r.data.usuario);
+    location.href = '../modulo1/index.html'; //despues del login vamos al menu principal (P02)
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+};
+
+/* ---------- P05 ---------- */
+async function iniciarP05(){
+  $('vistaRecoleccion').classList.remove('oculto');
+  $('fecha').value = new Date().toLocaleDateString('es-HN');
+  $('conductor').value = Sesion.usuario.nombre_completo;
+  try{
+    const [rp, rs] = await Promise.all([api('recoleccion/prendas/'), api('recoleccion/paradas/')]);
+    prendas = rp.data; paradas = rs.data;
+    localStorage.setItem('m2_cache', JSON.stringify({ prendas, paradas, fecha: new Date().toDateString() }));
+  }catch(e){
+    // sin conexion: usamos los catalogos guardados la ultima vez
+    const cache = JSON.parse(localStorage.getItem('m2_cache') || 'null');
+    if(e instanceof SinConexion && cache){ prendas = cache.prendas; paradas = cache.paradas; mostrarMensaje(msg, 'aviso', 'Sin conexión: se usan los datos guardados en el dispositivo.'); }
+    else { mostrarMensaje(msg, 'error', e.message); }
+  }
+  $('prenda').innerHTML = prendas.map(p => `<option value="${p.tipo_prenda_id}">${esc(p.nombre)}</option>`).join('');
+  $('parada').innerHTML = paradas.length
+    ? paradas.map(p => `<option value="${p.parada_id}">${esc(p.orden_visita + '. ' + p.cliente)} ${p.estado !== 'Pendiente' ? '(' + esc(p.estado) + ')' : ''}</option>`).join('')
+    : '<option value="">No hay paradas de recolección asignadas hoy</option>';
+  mostrarRuta();
+  if(corregirId) await cargarCorreccion();
+  renderPendientes(); sincronizar(); cargarHoy();
+}
+
+function mostrarRuta(){
+  const p = paradas.find(x => String(x.parada_id) === $('parada').value);
+  $('ruta').value = p ? `Ruta ${p.ruta_id} · ${p.zona || ''} · ${p.placa}` : '';
+}
+$('parada').onchange = mostrarRuta;
+
+// sugiere el peso con el peso promedio del catalogo (el conductor puede cambiarlo)
+$('piezas').oninput = () => {
+  const p = prendas.find(x => String(x.tipo_prenda_id) === $('prenda').value);
+  const n = parseInt($('piezas').value, 10);
+  if(p && n > 0) $('peso').value = (n * parseFloat(p.peso_promedio_kg)).toFixed(2);
+};
+
+$('btnAgregar').onclick = () => {
+  const id = $('prenda').value, n = parseInt($('piezas').value, 10), kg = parseFloat($('peso').value);
+  if(!id) return mostrarMensaje(msg, 'error', 'Seleccione el tipo de prenda.');
+  if(!(n > 0) || !(kg > 0)) return mostrarMensaje(msg, 'error', 'Las piezas y el peso deben ser mayores que cero.');
+  const ya = detalle.find(d => d.tipo_prenda_id === id);
+  if(ya){ ya.cantidad += n; ya.peso_kg = +(ya.peso_kg + kg).toFixed(2); }
+  else detalle.push({ tipo_prenda_id: id, nombre: $('prenda').selectedOptions[0].text, cantidad: n, peso_kg: +kg.toFixed(2) });
+  $('piezas').value = ''; $('peso').value = '';
+  renderDetalle();
+};
+
+function renderDetalle(){
+  const tb = $('tblDetalle');
+  if(!detalle.length){ tb.innerHTML = '<tr><td colspan="4" class="vacio">Aún no hay prendas registradas</td></tr>'; }
+  else tb.innerHTML = detalle.map((d, i) => `<tr><td>${esc(d.nombre)}</td><td class="n">${d.cantidad}</td>
+      <td class="n">${d.peso_kg.toFixed(2)}</td><td><button class="quitar" title="Quitar" onclick="quitar(${i})">×</button></td></tr>`).join('');
+  $('totPiezas').textContent = detalle.reduce((s, d) => s + d.cantidad, 0);
+  $('totPeso').textContent = detalle.reduce((s, d) => s + d.peso_kg, 0).toFixed(2);
+}
+function quitar(i){ detalle.splice(i, 1); renderDetalle(); }
+
+$('btnCancelar').onclick = () => {
+  if(detalle.length && !confirm('¿Descartar el conteo?')) return;
+  detalle = []; renderDetalle(); $('obs').value = '';
+  if(corregirId) location.href = 'boleta.html?id=' + corregirId;
+};
+
+$('btnGuardar').onclick = async () => {
+  const p = paradas.find(x => String(x.parada_id) === $('parada').value);
+  if(!p) return mostrarMensaje(msg, 'error', 'Seleccione el cliente de la parada.');
+  if(!detalle.length) return mostrarMensaje(msg, 'error', 'Agregue al menos una prenda.');
+  const body = {
+    cliente_id: p.cliente_id, parada_id: p.parada_id, observaciones: $('obs').value.trim(),
+    detalle: detalle.map(d => ({ tipo_prenda_id: +d.tipo_prenda_id, cantidad: d.cantidad, peso_kg: d.peso_kg }))
+  };
+  $('btnGuardar').disabled = true;
+  try{
+    const r = corregirId
+      ? await api('recoleccion/' + corregirId + '/corregir/', { method:'POST', body })
+      : await api('recoleccion/', { method:'POST', body });
+    location.href = 'boleta.html?id=' + r.data.boleta_rec_id; // P06
+  }catch(e){
+    if(e instanceof SinConexion && !corregirId){
+      const cola = JSON.parse(localStorage.getItem(COLA) || '[]');
+      cola.push({ ...body, cliente: p.cliente, guardado: new Date().toISOString() });
+      localStorage.setItem(COLA, JSON.stringify(cola));
+      detalle = []; renderDetalle(); $('obs').value = '';
+      mostrarMensaje(msg, 'aviso', 'Sin conexión: la recolección se guardó en el dispositivo y se enviará al recuperar la señal.');
+      renderPendientes();
+    }else mostrarMensaje(msg, 'error', e.message);
+  }finally{ $('btnGuardar').disabled = false; }
+};
+
+/* ---------- Correccion de conteo (CU07 flujo 2a) ---------- */
+async function cargarCorreccion(){
+  try{
+    const b = (await api('recoleccion/' + corregirId + '/')).data;
+    if(b.estado !== 'Pendiente de firma'){ mostrarMensaje(msg, 'error', 'Solo se corrigen boletas pendientes de firma.'); return; }
+    $('tituloP05').textContent = 'P05 · Corregir conteo de la boleta ' + b.numero;
+    if(b.parada_id) $('parada').value = b.parada_id;
+    $('parada').disabled = true; mostrarRuta();
+    detalle = b.detalle.map(d => ({ tipo_prenda_id: String(d.tipo_prenda_id), nombre: d.tipo_prenda, cantidad: +d.cantidad, peso_kg: +d.peso_kg }));
+    $('obs').value = b.observaciones || '';
+    renderDetalle();
+    mostrarMensaje(msg, 'aviso', 'Al guardar se anulará la boleta ' + b.numero + ' y se emitirá una nueva.');
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+/* ---------- Sin conexion (CU05 flujo 3a) ---------- */
+function renderPendientes(){
+  const cola = JSON.parse(localStorage.getItem(COLA) || '[]');
+  const el = $('pendientesSync');
+  if(!cola.length){ el.className = 'mensaje pendientes'; return; }
+  el.className = 'mensaje aviso pendientes';
+  el.textContent = cola.length + ' recolección(es) guardada(s) en el dispositivo pendiente(s) de enviar: ' + cola.map(c => c.cliente).join(', ');
+}
+async function sincronizar(){
+  let cola = JSON.parse(localStorage.getItem(COLA) || '[]');
+  if(!cola.length || !navigator.onLine) return;
+  const restantes = [];
+  for(const item of cola){
+    const { cliente, guardado, ...body } = item;
+    try{ await api('recoleccion/', { method:'POST', body }); }
+    catch(e){
+      if(e instanceof SinConexion){ restantes.push(item); }
+      else mostrarMensaje(msg, 'error', 'No se pudo sincronizar la recolección de ' + cliente + ': ' + e.message);
+    }
+  }
+  localStorage.setItem(COLA, JSON.stringify(restantes));
+  if(restantes.length < cola.length) mostrarMensaje(msg, 'ok', 'Se sincronizaron ' + (cola.length - restantes.length) + ' recolección(es). Las boletas quedaron pendientes de firma.');
+  renderPendientes(); cargarHoy();
+}
+window.addEventListener('online', sincronizar);
+
+async function cargarHoy(){
+  try{
+    const hoy = new Date(); const f = hoy.getFullYear() + '-' + String(hoy.getMonth()+1).padStart(2,'0') + '-' + String(hoy.getDate()).padStart(2,'0');
+    const r = await api('recoleccion/?fecha=' + f);
+    $('tblHoy').innerHTML = r.data.length ? r.data.map(b => `<tr><td><a href="boleta.html?id=${b.boleta_rec_id}">${esc(b.numero)}</a></td>
+      <td>${esc(b.cliente)}</td><td class="n">${b.total_piezas}</td><td><span class="estado ${claseEstado(b.estado)}">${esc(b.estado)}</span></td></tr>`).join('')
+      : '<tr><td colspan="4" class="vacio">Sin boletas hoy</td></tr>';
+  }catch(e){ /* sin conexion: se deja la tabla como esta */ }
+}
+
+/* ---------- Lista (supervisor, admin, cliente) ---------- */
+async function cargarLista(){
+  const q = new URLSearchParams();
+  if($('fEstado').value) q.set('estado', $('fEstado').value);
+  if($('fFecha').value) q.set('fecha', $('fFecha').value);
+  try{
+    const r = await api('recoleccion/?' + q.toString());
+    $('tblLista').innerHTML = r.data.length ? r.data.map(b => `<tr><td><a href="boleta.html?id=${b.boleta_rec_id}">${esc(b.numero)}</a></td>
+      <td>${esc(new Date(b.fecha_hora.replace(' ', 'T')).toLocaleString('es-HN'))}</td><td>${esc(b.cliente)}</td><td>${esc(b.conductor)}</td>
+      <td class="n">${b.total_piezas}</td><td class="n">${b.peso_total_kg}</td>
+      <td><span class="estado ${claseEstado(b.estado)}">${esc(b.estado)}</span></td><td>${b.orden_id ? 'OT-' + b.orden_id : '—'}</td></tr>`).join('')
+      : '<tr><td colspan="8" class="vacio">No hay boletas con esos filtros</td></tr>';
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+$('btnFiltrar').onclick = cargarLista;
+
+iniciar();
+</script>
+</body>
+</html>

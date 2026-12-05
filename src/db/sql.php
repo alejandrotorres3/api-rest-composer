@@ -26,4 +26,31 @@ class sql extends connectionDB{
             die(json_encode(responseHTTP::status500()));
         }
     }
+
+    //metodo que verifica si existe un registro usando varios parametros
+    //ej: sql::existeRegistro('SELECT ... WHERE a = :a AND b = :b', [':a' => 1, ':b' => 2])
+    public static function existeRegistro($sql, array $params){
+        try {
+            $con = self::getConnection();
+            $query = $con->prepare($sql);
+            $query->execute($params);
+            return ($query->rowCount() > 0); //true si encontro al menos un registro
+        } catch (\PDOException $e) {
+            error_log("sql::existeRegistro -> ".$e);
+            die(json_encode(responseHTTP::status500()));
+        }
+    }
+
+    //metodo que ejecuta una consulta (o un CALL) y retorna todos los registros como array asociativo
+    public static function consultar($sql, array $params = []){
+        try {
+            $con = self::getConnection();
+            $query = $con->prepare($sql);
+            $query->execute($params);
+            return $query->fetchAll(); //FETCH_ASSOC ya esta configurado en connectionDB
+        } catch (\PDOException $e) {
+            error_log("sql::consultar -> ".$e);
+            die(json_encode(responseHTTP::status500()));
+        }
+    }
 }

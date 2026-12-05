@@ -22,13 +22,21 @@ switch($method){
         echo json_encode(responseHTTP::status404()); //si la ruta no coincide con user/
         break;
     case 'get':
-        //echo json_encode(responseHTTP::status200('Metodo GET no implementado!')); //llamando a la clase responseHTTP y al metodo estatico status200
+        $user->getAll('user/'); //getAll traeremos todos los usuarios registrados (activos)
+        $user->getUser("user/" . ($params[1] ?? '') . "/"); //traemos la info de un usuario en particular (por usuario_id)
+        echo json_encode(responseHTTP::status404()); //si la ruta no coincide
+        break;
+    case 'patch':
+        $user->patchPassword('user/password/'); //metodo para actualizar la contraseña
+        echo json_encode(responseHTTP::status404()); //si la ruta no coincide con user/password/
         break;
     case 'put':
-        //echo json_encode(responseHTTP::status200('Metodo PUT no implementado!')); //llamando a la clase responseHTTP y al metodo estatico status200
+        $user->put('user/'); //actualizar un usuario completo (body con usuario_id)
+        echo json_encode(responseHTTP::status404()); //si la ruta no coincide con user/
         break;
     case 'delete':
-        print_r($data);
+        $user->delete('user/'); //eliminar usuario (borrado logico) body: {"usuario_id": 5}
+        echo json_encode(responseHTTP::status404()); //si la ruta no coincide con user/
         break;
     default:
         echo json_encode(responseHTTP::status404('Metodo no permitido!')); //llamando a la clase responseHTTP y al metodo estatico status404

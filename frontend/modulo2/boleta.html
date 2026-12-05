@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P06 Boleta digital de recolección</title>
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header></header>
+<main>
+  <div id="msg" class="mensaje"></div>
+  <h2>P06 · Boleta digital de recolección <span id="estado" class="estado"></span></h2>
+
+  <div class="tarjeta">
+    <div class="rejilla">
+      <div><label>Número de boleta</label><input id="numero" readonly></div>
+      <div><label>Cliente</label><input id="cliente" readonly></div>
+      <div><label>Fecha y hora</label><input id="fechaHora" readonly></div>
+      <div><label>Conductor</label><input id="conductor" readonly></div>
+    </div>
+  </div>
+
+  <div class="tarjeta">
+    <table>
+      <thead><tr><th>Tipo de prenda</th><th class="n">Piezas</th><th class="n">Peso (kg)</th></tr></thead>
+      <tbody id="tblDetalle"></tbody>
+      <tfoot><tr><td>Totales</td><td class="n" id="totPiezas"></td><td class="n" id="totPeso"></td></tr></tfoot>
+    </table>
+    <p id="obs" style="color:var(--gris);font-size:14px"></p>
+  </div>
+
+  <!-- Firma (solo si esta Pendiente de firma) -->
+  <div class="tarjeta oculto" id="zonaFirma">
+    <label>Firma del cliente (obligatoria)</label>
+    <canvas id="lienzo" class="firma-caja"></canvas>
+    <div class="botones" style="justify-content:flex-start;margin-top:6px">
+      <button class="btn sec" id="btnLimpiar" type="button">Limpiar firma</button>
+    </div>
+    <label for="nombre" style="margin-top:10px">Nombre de quien firma</label>
+    <input id="nombre" maxlength="100" placeholder="Ej.: Lic. Carlos Mendoza">
+  </div>
+
+  <!-- Firma ya registrada -->
+  <div class="tarjeta oculto" id="zonaFirmada">
+    <label>Firma del cliente</label>
+    <img id="imgFirma" class="firma-img" alt="Firma del cliente">
+    <p id="datosFirma" style="font-size:14px"></p>
+  </div>
+
+  <div class="botones">
+    <button class="btn sec" id="btnMenu" type="button">Regresar al menú</button>
+    <button class="btn peligro oculto" id="btnRechazo" type="button">El cliente no firma</button>
+    <button class="btn sec oculto" id="btnCorregir" type="button">Corregir conteo</button>
+    <button class="btn sec oculto" id="btnImprimir" type="button">Imprimir</button>
+    <button class="btn oculto" id="btnFirmar" type="button">Confirmar firma</button>
+  </div>
+</main>
+
+<script src="app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const msg = $('msg');
+const id = new URLSearchParams(location.search).get('id');
+const u = Sesion.usuario;
+let boleta = null, hayTrazo = false;
+
+encabezado('Boleta digital');
+if(!Sesion.token || !u) location.href = 'index.html';
+$('btnMenu').onclick = () => location.href = 'index.html';
+
+async function cargar(){
+  try{
+    boleta = (await api('recoleccion/' + encodeURIComponent(id) + '/')).data;
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); return; }
+  $('numero').value = boleta.numero;
+  $('cliente').value = boleta.cliente;
+  $('fechaHora').value = new Date(boleta.fecha_hora.replace(' ', 'T')).toLocaleString('es-HN');
+  $('conductor').value = boleta.conductor;
+  $('estado').textContent = boleta.estado;
+  $('estado').className = 'estado ' + claseEstado(boleta.estado);
+  $('tblDetalle').innerHTML = boleta.detalle.map(d => `<tr><td>${esc(d.tipo_prenda)}</td><td class="n">${d.cantidad}</td><td class="n">${(+d.peso_kg).toFixed(2)}</td></tr>`).join('');
+  $('totPiezas').textContent = boleta.total_piezas;
+  $('totPeso').textContent = (+boleta.peso_total_kg).toFixed(2);
+  $('obs').textContent = boleta.observaciones ? 'Observaciones: ' + boleta.observaciones : '';
+
+  const pendiente = boleta.estado === 'Pendiente de firma';
+  const rol = u.rol_id; // 2 conductor, 4 supervisor, 6 cliente
+  $('zonaFirma').classList.toggle('oculto', !(pendiente && (rol === 2 || rol === 6)));
+  $('btnFirmar').classList.toggle('oculto', !(pendiente && (rol === 2 || rol === 6)));
+  $('btnRechazo').classList.toggle('oculto', !(pendiente && rol === 2));
+  $('btnCorregir').classList.toggle('oculto', !(pendiente && rol === 2));
+  $('btnImprimir').classList.toggle('oculto', !((rol === 2 || rol === 4) && boleta.estado !== 'Anulada'));
+
+  if(boleta.firma){
+    $('zonaFirmada').classList.remove('oculto');
+    $('imgFirma').src = boleta.firma;
+    $('datosFirma').innerHTML = `Firmó: <b>${esc(boleta.nombre_firmante)}</b> · ${esc(new Date(boleta.fecha_firma.replace(' ', 'T')).toLocaleString('es-HN'))}<br>
+      Orden de trabajo: <b>${boleta.orden_id ? 'OT-' + boleta.orden_id : '—'}</b><br><small>Hash: ${esc(boleta.firma_hash)}</small>`;
+  }
+  if(pendiente) prepararLienzo();
+}
+
+/* ---------- Recuadro de firma (mouse, dedo o lapiz) ---------- */
+function prepararLienzo(){
+  const c = $('lienzo'), ctx = c.getContext('2d');
+  const ajustar = () => {
+    const r = c.getBoundingClientRect();
+    c.width = r.width; c.height = r.height;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.strokeStyle = '#111';
+    hayTrazo = false;
+  };
+  ajustar();
+  let dibujando = false;
+  const pos = ev => { const r = c.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+  c.onpointerdown = ev => { dibujando = true; c.setPointerCapture(ev.pointerId); ctx.beginPath(); ctx.moveTo(...pos(ev)); };
+  c.onpointermove = ev => { if(!dibujando) return; ctx.lineTo(...pos(ev)); ctx.stroke(); hayTrazo = true; };
+  c.onpointerup = c.onpointercancel = () => { dibujando = false; };
+  $('btnLimpiar').onclick = ajustar;
+}
+
+/* ---------- CU07: confirmar firma ---------- */
+$('btnFirmar').onclick = async () => {
+  if(!hayTrazo) return mostrarMensaje(msg, 'error', 'No se puede confirmar sin firma.');
+  const nombre = $('nombre').value.trim();
+  if(!nombre) return mostrarMensaje(msg, 'error', 'Ingrese el nombre de quien firma.');
+  $('btnFirmar').disabled = true;
+  try{
+    const r = await api('recoleccion/' + id + '/firma/', { method:'POST', body:{ firma: $('lienzo').toDataURL('image/png'), nombre_firmante: nombre } });
+    mostrarMensaje(msg, 'ok', r.message);
+    await cargar();
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+  finally{ $('btnFirmar').disabled = false; }
+};
+
+/* ---------- CU06 flujo 3a: el cliente se niega a firmar ---------- */
+$('btnRechazo').onclick = async () => {
+  const motivo = prompt('Motivo por el que el cliente no firma:');
+  if(motivo === null) return;
+  try{
+    const r = await api('recoleccion/' + id + '/rechazo/', { method:'POST', body:{ motivo } });
+    mostrarMensaje(msg, 'aviso', r.message);
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+};
+
+/* ---------- CU07 flujo 2a: corregir el conteo en P05 ---------- */
+$('btnCorregir').onclick = () => location.href = 'index.html?corregir=' + id;
+
+/* ---------- CU08: imprimir ---------- */
+$('btnImprimir').onclick = () => imprimirBoleta(id);
+
+cargar();
+</script>
+</body>
+</html>

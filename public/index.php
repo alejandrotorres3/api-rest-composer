@@ -3,12 +3,20 @@
 use App\config\errorlogs;
 use App\config\responseHTTP;
 require dirname(__DIR__).'/vendor/autoload.php'; //cargamos las librerias de composer y el autoload de App\
+header('Content-Type: application/json; charset=utf-8'); //todas las respuestas son JSON (la impresion de boletas lo cambia a HTML)
 errorlogs::activa_error_logs(); //activamos el registro de errores en src/logs/php-error.log
 
 //validamos que la variable route exista (la crea el .htaccess con la URL amigable)
 if(isset($_GET['route'])){
     $url = explode('/',$_GET['route']); //separamos la ruta, ej: user/ -> ['user','']
-    $lista = ['auth', 'user']; // lista de rutas permitidas
+    // lista de rutas permitidas, ordenadas por modulo
+    $lista = [
+        'auth', 'user', 'cliente', 'contrato', 'tarifa_prenda', 'tipo_prenda',  //Modulo 1: seguridad y datos maestros
+        'recoleccion',                                                          //Modulo 2: recoleccion y boleta
+        'lote',                                                                 //Modulo 3: lotes y produccion
+        'vehiculo', 'conductor', 'ruta', 'parada', 'entrega', 'conciliacion',   //Modulo 4: rutas y entregas
+        'reclamo', 'factura', 'detalle_factura'                                 //Modulo 5: reclamos y facturacion
+    ];
     $file = dirname(__DIR__).'/src/routes/'.$url[0].'.php'; //archivo del recurso en src/routes
 
     //validamos que la ruta este permitida
