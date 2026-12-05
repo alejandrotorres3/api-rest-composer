@@ -85,8 +85,8 @@ async function iniciar(){
 // llena la lista de clientes (para el rol Cliente)
 async function cargarClientes(){
   try{
-    const r = await api('cliente/');
-    $('cliente_id').innerHTML = r.data.map(c => `<option value="${c.cliente_id}">${esc(c.nombre)}</option>`).join('');
+    const clientes = await listarClientes();
+    $('cliente_id').innerHTML = clientes.map(c => `<option value="${c.cliente_id}">${esc(c.nombre)}</option>`).join('');
   }catch(e){ mostrarMensaje(msg, 'error', 'No se pudieron cargar los clientes: ' + e.message); }
 }
 
@@ -180,6 +180,15 @@ async function eliminar(id){
     mostrarMensaje(msg, 'ok', r.message);
     await cargarUsuarios();
   }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+// GET cliente/ responde solo {"data": [...]} (forma del manual, sin "status"),
+// por eso aqui no usamos api(): la funcion api() exige status OK
+async function listarClientes(){
+  const resp = await fetch(API + 'cliente/', { headers: { 'Authorization': 'Bearer ' + Sesion.token } });
+  const json = await resp.json();
+  if(!resp.ok || !Array.isArray(json.data)) throw new Error(json.message || 'No se pudieron cargar los clientes');
+  return json.data;
 }
 
 iniciar();

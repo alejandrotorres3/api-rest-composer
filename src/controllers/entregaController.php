@@ -118,10 +118,11 @@ class entregaController{
         }
     }
 
-    //GET entrega/{id}/ -> ver la boleta de entrega (conductor: solo las suyas; supervisor: todas)
+    //GET entrega/{id}/ -> ver la boleta de entrega (conductor: solo las suyas; supervisor y admin: todas)
+    //(el admin se agrego para la pantalla P10 de reclamos)
     final public function getBoleta(){
         if($this->method == 'get' && preg_match('#^entrega/([0-9]+)/$#', $this->route, $coincide)){
-            $usuario = accesoRol::validar($this->headers, [accesoRol::CONDUCTOR, accesoRol::SUPERVISOR]);
+            $usuario = accesoRol::validar($this->headers, [accesoRol::CONDUCTOR, accesoRol::SUPERVISOR, accesoRol::ADMINISTRADOR]);
             $conductor_id = self::conductorDelToken($usuario);
             echo json_encode(entregaModel::getBoleta($coincide[1], $conductor_id));
             exit;

@@ -30,14 +30,19 @@
 // Roles: 1 Administrador, 2 Conductor, 3 Planta, 4 Supervisor, 5 Facturacion, 6 Cliente
 const OPCIONES = [
   { titulo: 'P05 · Recolección y conteo', texto: 'Registrar la recolección y emitir la boleta.', url: '../modulo2/index.html', roles: [2] },
-  { titulo: 'Boletas de recolección', texto: 'Consultar las boletas y su estado.', url: '../modulo2/index.html', roles: [1, 4, 6] },
+  { titulo: 'Boletas de recolección', texto: 'Consultar las boletas y su estado.', url: '../modulo2/index.html', roles: [1, 4] },
   { titulo: 'P09 · Rutas y entregas', texto: 'Planificar rutas, entregas y conciliación.', url: '../modulo4/p09_rutas.html', roles: [2, 4] },
+  { titulo: 'P10 · Reclamos', texto: 'Registrar y resolver reclamos de los clientes.', url: '../modulo5/p10_reclamos.html', roles: [1, 4] },
+  { titulo: 'P11 · Facturación mensual', texto: 'Generar la factura del mes de cada cliente.', url: '../modulo5/p11_facturacion.html', roles: [1, 5] },
+  { titulo: 'P12 · Dashboard de KPIs', texto: 'Indicadores de producción, entregas y margen.', url: '../modulo5/p12_dashboard.html', roles: [1, 4] },
   { titulo: 'Usuarios', texto: 'Listar, registrar, editar y eliminar usuarios.', url: 'usuarios.html', roles: [1] }
 ];
 
 function iniciar(){
   // si no hay sesion lo mandamos al login (P01 del Modulo 2)
   if(!Sesion.token || !Sesion.usuario){ location.href = '../modulo2/index.html'; return; }
+  // el cliente no tiene menu: entra directo a su portal (P13)
+  if(Sesion.usuario.rol_id === 6){ location.replace('../modulo5/p13_portal.html'); return; }
   encabezado('Menú principal');
 
   const rol = Sesion.usuario.rol_id;

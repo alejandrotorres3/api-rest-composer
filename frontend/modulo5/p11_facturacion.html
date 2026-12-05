@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P11 Facturación mensual</title>
+<!-- usamos los mismos estilos del Modulo 2 -->
+<link rel="stylesheet" href="../modulo2/estilos.css">
+<style>main{max-width:960px}</style>
+</head>
+<body>
+<header></header>
+<main>
+  <div class="botones" style="justify-content:flex-start;margin-top:0">
+    <a href="../modulo1/index.html"><button class="btn sec" type="button">← Regresar al menú</button></a>
+  </div>
+  <h2>P11 · Facturación mensual</h2>
+  <div id="msg" class="mensaje"></div>
+
+  <div id="contenido" class="oculto">
+    <!-- Cliente y mes a facturar -->
+    <div class="tarjeta">
+      <div class="rejilla">
+        <div><label for="cliente">Cliente</label><select id="cliente"></select></div>
+        <div><label for="mes">Mes a facturar</label><input id="mes" type="month"></div>
+      </div>
+      <div id="avisos" class="mensaje aviso oculto" style="margin-top:12px"></div>
+      <div class="botones">
+        <button class="btn sec" id="btnRevisar" type="button">Revisar</button>
+        <button class="btn" id="btnGenerar" type="button" disabled>Generar factura</button>
+      </div>
+    </div>
+
+    <!-- Detalle de la factura -->
+    <div class="tarjeta oculto" id="cajaFactura">
+      <h3 id="tituloFactura" style="margin-top:0"></h3>
+      <table>
+        <thead><tr><th>Concepto</th><th class="n">Cantidad</th><th class="n">Peso (kg)</th><th class="n">Tarifa</th><th class="n">Subtotal</th></tr></thead>
+        <tbody id="tblDetalle"></tbody>
+      </table>
+      <table style="margin-top:10px;max-width:340px;margin-left:auto">
+        <tbody id="tblTotales"></tbody>
+      </table>
+      <div class="botones"><button class="btn sec" id="btnExportar" type="button">Exportar detalle</button></div>
+    </div>
+  </div>
+</main>
+
+<!-- funciones compartidas (Sesion, api, encabezado) del Modulo 2 -->
+<script src="../modulo2/app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const msg = $('msg');
+const lempiras = n => 'L ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+let facturaActual = null; //para exportar
+
+async function iniciar(){
+  // si no hay sesion lo mandamos al login
+  if(!Sesion.token || !Sesion.usuario){ location.href = '../modulo2/index.html'; return; }
+  encabezado('Facturación');
+  // solo facturacion (5) y administrador (1)
+  if(![1, 5].includes(Sesion.usuario.rol_id)){
+    mostrarMensaje(msg, 'error', 'La facturación es solo para el personal de facturación y el administrador.');
+    return;
+  }
+  $('contenido').classList.remove('oculto');
+  // mes por defecto: el mes pasado
+  const hoy = new Date(), pasado = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+  $('mes').value = pasado.getFullYear() + '-' + String(pasado.getMonth() + 1).padStart(2, '0');
+  try{
+    const clientes = await listarClientes();
+    $('cliente').innerHTML = clientes.map(c => `<option value="${c.cliente_id}">${esc(c.nombre)}</option>`).join('');
+  }catch(e){ mostrarMensaje(msg, 'error', 'No se pudieron cargar los clientes: ' + e.message); }
+}
+
+// cliente, mes y anio elegidos
+function periodo(){
+  const [anio, mes] = $('mes').value.split('-');
+  return { cliente_id: $('cliente').value, mes: Number(mes), anio: Number(anio) };
+}
+
+// GET facturacion/pendientes/ -> avisa si ya hay factura, si hay entregas sin conciliar, etc.
+async function revisar(){
+  $('cajaFactura').classList.add('oculto');
+  $('btnGenerar').disabled = true;
+  msg.className = 'mensaje';
+  const p = periodo();
+  try{
+    const r = await api('facturacion/pendientes/?cliente_id=' + p.cliente_id + '&mes=' + p.mes + '&anio=' + p.anio);
+    const d = r.data;
+    // avisos (conciliaciones pendientes, factura existente, sin entregas...)
+    if(d.avisos.length){ $('avisos').textContent = d.avisos.join(' '); $('avisos').classList.remove('oculto'); }
+    else { $('avisos').classList.add('oculto'); }
+    if(d.factura_existente){
+      // cada cliente se factura una sola vez por mes: mostramos la que ya existe
+      await mostrarFactura(d.factura_existente);
+    }else if(d.entregas_por_facturar > 0 && d.contrato_id){
+      $('btnGenerar').disabled = false;
+      mostrarMensaje(msg, 'ok', d.entregas_por_facturar + ' entrega(s) lista(s) para facturar.');
+    }
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+$('btnRevisar').onclick = revisar;
+$('cliente').onchange = revisar;
+$('mes').onchange = revisar;
+
+// POST facturacion/generar/ -> crea la factura con su detalle automatico
+$('btnGenerar').onclick = async () => {
+  $('btnGenerar').disabled = true;
+  try{
+    const r = await api('facturacion/generar/', { method: 'POST', body: periodo() });
+    mostrarMensaje(msg, 'ok', r.message);
+    $('avisos').classList.add('oculto');
+    await mostrarFactura(r.data.factura_id);
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+};
+
+// muestra una factura con su detalle (usa el API de factura, detalle_factura y reclamo)
+async function mostrarFactura(id){
+  try{
+    const [rf, rd, rr] = await Promise.all([api('factura/' + id + '/'), api('detalle_factura/'), api('reclamo/')]);
+    const f = Array.isArray(rf.data) ? rf.data[0] : rf.data;
+    const detalle = rd.data.filter(d => d.factura_id == id);
+    const reclamos = rr.data.filter(x => x.factura_id == id && x.estado !== 'Anulado');
+    facturaActual = { f, detalle, reclamos };
+    $('tituloFactura').textContent = 'Factura #' + f.factura_id + ' · ' + f.cliente + ' · ' + MESES[f.periodo_mes - 1] + ' ' + f.periodo_anio + ' (' + f.estado + ')';
+    $('tblDetalle').innerHTML = detalle.map(d => `
+      <tr>
+        <td>Boleta #${d.boleta_ent_id} · ${esc(d.prenda)}</td>
+        <td class="n">${d.cantidad}</td><td class="n">${d.peso_kg}</td>
+        <td class="n">${lempiras(d.tarifa_aplicada)}</td><td class="n">${lempiras(d.monto)}</td>
+      </tr>`).join('') + reclamos.map(x => `
+      <tr>
+        <td>Descuento por reclamo #${x.reclamo_id} (${esc(x.tipo_reclamo)})</td>
+        <td class="n">${x.cantidad}</td><td></td><td></td><td class="n">- ${lempiras(x.monto_compensacion)}</td>
+      </tr>`).join('');
+    $('tblTotales').innerHTML = `
+      <tr><td>Subtotal</td><td class="n">${lempiras(f.subtotal)}</td></tr>
+      <tr><td>Descuento por reclamos</td><td class="n">- ${lempiras(f.descuento_reclamos)}</td></tr>
+      <tr><td>ISV 15%</td><td class="n">${lempiras(f.impuesto)}</td></tr>
+      <tr><td><b>Total</b></td><td class="n"><b>${lempiras(f.total)}</b></td></tr>
+      <tr><td>Vence</td><td class="n">${esc(f.fecha_vencimiento || '')}</td></tr>`;
+    $('cajaFactura').classList.remove('oculto');
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+// Exportar detalle: archivo CSV que se abre en Excel
+$('btnExportar').onclick = () => {
+  if(!facturaActual) return;
+  const { f, detalle, reclamos } = facturaActual;
+  const filas = [['Concepto', 'Cantidad', 'Peso kg', 'Tarifa', 'Subtotal']];
+  detalle.forEach(d => filas.push(['Boleta #' + d.boleta_ent_id + ' ' + d.prenda, d.cantidad, d.peso_kg, d.tarifa_aplicada, d.monto]));
+  reclamos.forEach(x => filas.push(['Descuento reclamo #' + x.reclamo_id, x.cantidad, '', '', -x.monto_compensacion]));
+  filas.push([], ['', '', '', 'Subtotal', f.subtotal], ['', '', '', 'Descuento', f.descuento_reclamos],
+             ['', '', '', 'ISV 15%', f.impuesto], ['', '', '', 'Total', f.total]);
+  // separamos con ; para que Excel en español lo abra en columnas
+  const csv = '﻿' + filas.map(c => c.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'factura_' + f.factura_id + '_' + f.periodo_anio + '_' + String(f.periodo_mes).padStart(2, '0') + '.csv';
+  a.click();
+};
+
+// GET cliente/ responde solo {"data": [...]} (forma del manual, sin "status"),
+// por eso aqui no usamos api(): la funcion api() exige status OK
+async function listarClientes(){
+  const resp = await fetch(API + 'cliente/', { headers: { 'Authorization': 'Bearer ' + Sesion.token } });
+  const json = await resp.json();
+  if(!resp.ok || !Array.isArray(json.data)) throw new Error(json.message || 'No se pudieron cargar los clientes');
+  return json.data;
+}
+
+iniciar();
+</script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P13 Portal del cliente</title>
+<!-- usamos los mismos estilos del Modulo 2 -->
+<link rel="stylesheet" href="../modulo2/estilos.css">
+<style>
+  main{max-width:960px}
+  .resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px}
+  .resumen .tarjeta{margin:0}
+  .resumen .cifra{font-size:22px;font-weight:700;color:var(--azul)}
+  .estado.pagada{background:#e7f6ee;color:var(--ok)}
+  .estado.emitida{background:#fff6db;color:var(--aviso)}
+  .estado.vencida{background:#fdecea;color:var(--error)}
+  td .btn{padding:5px 10px;font-size:13px}
+</style>
+</head>
+<body>
+<header></header>
+<main>
+  <h2>P13 · Portal del cliente</h2>
+  <div id="msg" class="mensaje"></div>
+
+  <div id="contenido" class="oculto">
+    <!-- Filtro por periodo (el cliente sale solo, segun la sesion) -->
+    <div class="tarjeta">
+      <div class="rejilla">
+        <div><label>Cliente</label><input id="cliente" readonly></div>
+        <div><label for="fInicio">Desde</label><input id="fInicio" type="date"></div>
+        <div><label for="fFin">Hasta</label><input id="fFin" type="date"></div>
+      </div>
+      <div class="botones"><button class="btn" id="btnConsultar" type="button">Consultar</button></div>
+    </div>
+
+    <!-- Resumen del periodo -->
+    <div class="resumen">
+      <div class="tarjeta"><label>Total facturado</label><div class="cifra" id="rFacturado">L 0.00</div></div>
+      <div class="tarjeta"><label>Total pagado</label><div class="cifra" id="rPagado">L 0.00</div></div>
+      <div class="tarjeta"><label>Saldo pendiente</label><div class="cifra" id="rPendiente">L 0.00</div></div>
+    </div>
+
+    <!-- Lista de facturas -->
+    <div class="tarjeta">
+      <table>
+        <thead><tr><th>Factura</th><th>Período</th><th>Emisión</th><th>Vence</th><th class="n">Monto</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="tblFacturas"><tr><td colspan="7" class="vacio">Seleccione el período y presione Consultar</td></tr></tbody>
+      </table>
+    </div>
+
+    <!-- Detalle de una factura -->
+    <div class="tarjeta oculto" id="cajaDetalle">
+      <h3 id="tituloDetalle" style="margin-top:0"></h3>
+      <table>
+        <thead><tr><th>Boleta</th><th>Fecha entrega</th><th>Prenda</th><th class="n">Cantidad</th><th class="n">Peso (kg)</th><th class="n">Tarifa</th><th class="n">Monto</th></tr></thead>
+        <tbody id="tblDetalle"></tbody>
+      </table>
+      <div id="cajaReclamos" style="margin-top:10px"></div>
+      <table style="margin-top:10px;max-width:340px;margin-left:auto">
+        <tbody id="tblTotales"></tbody>
+      </table>
+      <div class="botones"><button class="btn sec" id="btnDescargar" type="button">Descargar detalle</button></div>
+    </div>
+  </div>
+</main>
+
+<!-- funciones compartidas (Sesion, api, encabezado) del Modulo 2 -->
+<script src="../modulo2/app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const msg = $('msg');
+const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+let facturaActual = null; //la factura que se esta viendo (para descargarla)
+
+// formato de lempiras: L 1,234.50
+const lempiras = n => 'L ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// fecha AAAA-MM-DD de un objeto Date
+const fechaISO = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+
+function iniciar(){
+  // si no hay sesion lo mandamos al login
+  if(!Sesion.token || !Sesion.usuario){ location.href = '../modulo2/index.html'; return; }
+  encabezado('Portal del cliente'); //trae el boton Cerrar sesion
+  // esta pantalla es solo para el rol Cliente (6)
+  if(Sesion.usuario.rol_id !== 6){
+    mostrarMensaje(msg, 'error', 'El portal es solo para clientes.');
+    return;
+  }
+  $('contenido').classList.remove('oculto');
+  $('cliente').value = Sesion.usuario.nombre_completo;
+  // periodo por defecto: desde el primer dia de hace dos meses hasta hoy
+  const hoy = new Date();
+  $('fInicio').value = fechaISO(new Date(hoy.getFullYear(), hoy.getMonth() - 2, 1));
+  $('fFin').value = fechaISO(hoy);
+  consultar();
+}
+
+// GET portal/?fecha_inicio=&fecha_fin= -> facturas del periodo y resumen
+async function consultar(){
+  $('cajaDetalle').classList.add('oculto');
+  try{
+    const r = await api('portal/?fecha_inicio=' + $('fInicio').value + '&fecha_fin=' + $('fFin').value);
+    const res = r.data.resumen, facturas = r.data.facturas;
+    $('rFacturado').textContent = lempiras(res.total_facturado);
+    $('rPagado').textContent = lempiras(res.total_pagado);
+    $('rPendiente').textContent = lempiras(res.saldo_pendiente);
+    if(facturas.length === 0){
+      // flujo alterno: no hay facturas en el periodo
+      $('tblFacturas').innerHTML = '<tr><td colspan="7" class="vacio">No hay facturas en el período seleccionado</td></tr>';
+      mostrarMensaje(msg, 'aviso', r.message);
+      return;
+    }
+    msg.className = 'mensaje';
+    $('tblFacturas').innerHTML = facturas.map(f => `
+      <tr>
+        <td>#${f.factura_id}</td>
+        <td>${MESES[f.periodo_mes - 1]} ${f.periodo_anio}</td>
+        <td>${esc(f.fecha_emision)}</td>
+        <td>${esc(f.fecha_vencimiento || '')}</td>
+        <td class="n">${lempiras(f.total)}</td>
+        <td><span class="estado ${esc(f.estado.toLowerCase())}">${esc(f.estado)}</span></td>
+        <td><button class="btn sec" type="button" onclick="verDetalle(${f.factura_id})">Detalle</button></td>
+      </tr>`).join('');
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+$('btnConsultar').onclick = consultar;
+
+// GET portal/{id}/ -> detalle de servicios de una factura
+async function verDetalle(id){
+  try{
+    const r = await api('portal/' + id + '/');
+    const f = r.data;
+    facturaActual = f;
+    $('tituloDetalle').textContent = 'Factura #' + f.factura_id + ' · ' + MESES[f.periodo_mes - 1] + ' ' + f.periodo_anio + ' (' + f.tipo_tarifa + ')';
+    $('tblDetalle').innerHTML = f.detalle.length ? f.detalle.map(d => `
+      <tr>
+        <td>#${d.boleta_ent_id}</td><td>${esc(d.fecha_entrega)}</td><td>${esc(d.prenda)}</td>
+        <td class="n">${d.cantidad}</td><td class="n">${d.peso_kg}</td>
+        <td class="n">${lempiras(d.tarifa_aplicada)}</td><td class="n">${lempiras(d.monto)}</td>
+      </tr>`).join('') : '<tr><td colspan="7" class="vacio">La factura todavía no tiene detalle</td></tr>';
+    // reclamos que se descontaron en esta factura
+    $('cajaReclamos').innerHTML = f.reclamos.length
+      ? '<label>Descuentos por reclamos</label>' + f.reclamos.map(x => `<div>Reclamo #${x.reclamo_id}: ${esc(x.tipo_reclamo)} · ${x.cantidad} ${esc(x.prenda)} → ${lempiras(x.monto_compensacion)}</div>`).join('')
+      : '';
+    $('tblTotales').innerHTML = `
+      <tr><td>Subtotal</td><td class="n">${lempiras(f.subtotal)}</td></tr>
+      <tr><td>Descuento por reclamos</td><td class="n">- ${lempiras(f.descuento_reclamos)}</td></tr>
+      <tr><td>ISV 15%</td><td class="n">${lempiras(f.impuesto)}</td></tr>
+      <tr><td><b>Total</b></td><td class="n"><b>${lempiras(f.total)}</b></td></tr>`;
+    $('cajaDetalle').classList.remove('oculto');
+    $('cajaDetalle').scrollIntoView({ behavior: 'smooth' });
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+// Descargar detalle: arma un archivo CSV que se abre en Excel
+function descargar(){
+  if(!facturaActual) return;
+  const f = facturaActual;
+  const filas = [['Boleta', 'Fecha entrega', 'Prenda', 'Cantidad', 'Peso kg', 'Tarifa', 'Monto']];
+  f.detalle.forEach(d => filas.push([d.boleta_ent_id, d.fecha_entrega, d.prenda, d.cantidad, d.peso_kg, d.tarifa_aplicada, d.monto]));
+  filas.push([], ['', '', '', '', '', 'Subtotal', f.subtotal], ['', '', '', '', '', 'Descuento', f.descuento_reclamos],
+             ['', '', '', '', '', 'ISV 15%', f.impuesto], ['', '', '', '', '', 'Total', f.total]);
+  // separamos con ; para que Excel en español lo abra en columnas
+  const csv = '﻿' + filas.map(c => c.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'factura_' + f.factura_id + '_' + f.periodo_anio + '_' + String(f.periodo_mes).padStart(2, '0') + '.csv';
+  a.click();
+}
+$('btnDescargar').onclick = descargar;
+
+iniciar();
+</script>
+</body>
+</html>

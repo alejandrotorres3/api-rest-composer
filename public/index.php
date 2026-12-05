@@ -15,7 +15,8 @@ if(isset($_GET['route'])){
         'recoleccion',                                                          //Modulo 2: recoleccion y boleta
         'lote',                                                                 //Modulo 3: lotes y produccion
         'vehiculo', 'conductor', 'ruta', 'parada', 'entrega', 'conciliacion',   //Modulo 4: rutas y entregas
-        'reclamo', 'factura', 'detalle_factura'                                 //Modulo 5: reclamos y facturacion
+        'reclamo', 'factura', 'detalle_factura',                                //Modulo 5: reclamos y facturacion
+        'portal', 'indicadores', 'facturacion'                                  //Modulo 5: portal (CU17), KPIs (CU18) y factura automatica (P11)
     ];
     $file = dirname(__DIR__).'/src/routes/'.$url[0].'.php'; //archivo del recurso en src/routes
 

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P10 Reclamos</title>
+<!-- usamos los mismos estilos del Modulo 2 -->
+<link rel="stylesheet" href="../modulo2/estilos.css">
+<style>
+  main{max-width:1050px}
+  td .btn{padding:5px 10px;font-size:13px}
+  .estado.abierto{background:#fff6db;color:var(--aviso)}
+  .estado.cerrado{background:#e7f6ee;color:var(--ok)}
+  .estado.revision{background:var(--azul-claro);color:var(--azul)}
+  .estado.anulado{background:#eceff3;color:var(--gris)}
+</style>
+</head>
+<body>
+<header></header>
+<main>
+  <div class="botones" style="justify-content:flex-start;margin-top:0">
+    <a href="../modulo1/index.html"><button class="btn sec" type="button">← Menú</button></a>
+  </div>
+  <h2>P10 · Reclamos</h2>
+  <div id="msg" class="mensaje"></div>
+
+  <div id="contenido" class="oculto">
+    <!-- Registrar un reclamo -->
+    <div class="tarjeta">
+      <h3 style="margin-top:0">Nuevo reclamo</h3>
+      <div class="rejilla">
+        <div><label for="cliente">Cliente</label><select id="cliente"></select></div>
+        <div><label for="boleta">Boleta de entrega #</label><input id="boleta" type="number" min="1" placeholder="Ej: 1"></div>
+        <div><label>Orden de trabajo</label><input id="orden" readonly placeholder="Se llena al buscar la boleta"></div>
+        <div><label for="prenda">Prenda afectada</label><select id="prenda"><option value="">Primero busque la boleta</option></select></div>
+        <div><label for="tipo">Tipo de reclamo</label>
+          <select id="tipo"><option>Dañada</option><option>Manchada</option><option>Perdida</option></select></div>
+        <div><label for="cantidad">Cantidad de piezas</label><input id="cantidad" type="number" min="1" step="1"></div>
+      </div>
+      <label for="descripcion" style="margin-top:10px">Descripción</label>
+      <textarea id="descripcion" rows="2" maxlength="255"></textarea>
+      <label for="evidencia" style="margin-top:10px">Evidencia (nombre de la foto o enlace; si se deja vacío queda "Sin evidencia")</label>
+      <input id="evidencia" maxlength="255">
+      <div class="botones">
+        <button class="btn sec" id="btnBuscar" type="button">Buscar boleta</button>
+        <button class="btn sec" id="btnCancelar" type="button">Cancelar</button>
+        <button class="btn" id="btnGuardar" type="button">Guardar reclamo</button>
+      </div>
+    </div>
+
+    <!-- Resolver un reclamo (se abre con el boton Resolver de la lista) -->
+    <div class="tarjeta oculto" id="cajaResolver">
+      <h3 id="tituloResolver" style="margin-top:0"></h3>
+      <label for="resolucion">Resolución</label>
+      <textarea id="resolucion" rows="2" maxlength="255"></textarea>
+      <div class="rejilla" style="margin-top:10px">
+        <div><label for="compensacion">Compensación (L)</label><input id="compensacion" type="number" min="0" step="0.01" value="0"></div>
+        <div><label for="factura">Descontar en la factura</label><select id="factura"></select></div>
+      </div>
+      <div class="botones">
+        <button class="btn sec" id="btnCerrarResolver" type="button">Cancelar</button>
+        <button class="btn" id="btnResolver" type="button">Resolver</button>
+      </div>
+    </div>
+
+    <!-- Lista de reclamos -->
+    <div class="tarjeta">
+      <table>
+        <thead><tr><th>#</th><th>Fecha</th><th>Cliente</th><th>Prenda</th><th>Tipo</th><th class="n">Cant.</th><th>Estado</th><th class="n">Compensación</th><th></th></tr></thead>
+        <tbody id="tblReclamos"><tr><td colspan="9" class="vacio">Cargando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<!-- funciones compartidas (Sesion, api, encabezado) del Modulo 2 -->
+<script src="../modulo2/app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const msg = $('msg');
+const lempiras = n => 'L ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let reclamos = [];        //lista que trae GET reclamo/
+let reclamoActual = null; //el que se esta resolviendo
+const CLASE = { 'Abierto': 'abierto', 'En revisión': 'revision', 'Cerrado': 'cerrado', 'Anulado': 'anulado' };
+
+async function iniciar(){
+  // si no hay sesion lo mandamos al login
+  if(!Sesion.token || !Sesion.usuario){ location.href = '../modulo2/index.html'; return; }
+  encabezado('Reclamos');
+  // solo supervisor (4) y administrador (1)
+  if(![1, 4].includes(Sesion.usuario.rol_id)){
+    mostrarMensaje(msg, 'error', 'Los reclamos los registra el supervisor o el administrador.');
+    return;
+  }
+  $('contenido').classList.remove('oculto');
+  try{
+    const clientes = await listarClientes();
+    $('cliente').innerHTML = clientes.map(c => `<option value="${c.cliente_id}">${esc(c.nombre)}</option>`).join('');
+  }catch(e){ mostrarMensaje(msg, 'error', 'No se pudieron cargar los clientes: ' + e.message); }
+  cargarReclamos();
+}
+
+// GET reclamo/ -> lista de reclamos
+async function cargarReclamos(){
+  try{
+    const r = await api('reclamo/');
+    reclamos = r.data;
+    $('tblReclamos').innerHTML = reclamos.length ? reclamos.map(x => `
+      <tr>
+        <td>${x.reclamo_id}</td>
+        <td>${esc(String(x.fecha_registro).slice(0, 10))}</td>
+        <td>${esc(x.cliente)}</td>
+        <td>${esc(x.prenda)}</td>
+        <td>${esc(x.tipo_reclamo)}</td>
+        <td class="n">${x.cantidad}</td>
+        <td><span class="estado ${CLASE[x.estado] || ''}">${esc(x.estado)}</span></td>
+        <td class="n">${lempiras(x.monto_compensacion)}</td>
+        <td>${['Abierto', 'En revisión'].includes(x.estado) ? `<button class="btn sec" type="button" onclick="abrirResolver(${x.reclamo_id})">Resolver</button>` : ''}</td>
+      </tr>`).join('') : '<tr><td colspan="9" class="vacio">No hay reclamos registrados</td></tr>';
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+
+// GET entrega/{id}/ -> trae la orden y las prendas de la boleta (consulta del Modulo 4)
+async function buscarBoleta(){
+  const id = $('boleta').value;
+  $('orden').value = '';
+  $('prenda').innerHTML = '<option value="">Primero busque la boleta</option>';
+  if(!id){ mostrarMensaje(msg, 'error', 'Escriba el número de la boleta de entrega.'); return; }
+  if($('cliente').selectedIndex < 0){ mostrarMensaje(msg, 'error', 'Primero elija el cliente.'); return; }
+  try{
+    const r = await api('entrega/' + id + '/');
+    const filas = r.data;
+    // la boleta tiene que ser del cliente elegido
+    const nombreCliente = $('cliente').options[$('cliente').selectedIndex].text;
+    if(filas[0].cliente !== nombreCliente){
+      mostrarMensaje(msg, 'error', 'La boleta #' + id + ' es de ' + filas[0].cliente + ', no de ' + nombreCliente + '.');
+      return;
+    }
+    $('orden').value = filas[0].orden_id;
+    $('prenda').innerHTML = filas.map(f => `<option value="${f.tipo_prenda_id}">${esc(f.tipo_prenda)} (entregadas: ${f.cant_entregada})</option>`).join('');
+    msg.className = 'mensaje';
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+}
+$('btnBuscar').onclick = buscarBoleta;
+$('boleta').onchange = buscarBoleta;
+
+// limpia el formulario de nuevo reclamo
+function limpiar(){
+  ['boleta', 'orden', 'cantidad', 'descripcion', 'evidencia'].forEach(id => $(id).value = '');
+  $('prenda').innerHTML = '<option value="">Primero busque la boleta</option>';
+}
+$('btnCancelar').onclick = limpiar;
+
+// POST reclamo/ -> guardar el reclamo (queda Abierto)
+$('btnGuardar').onclick = async () => {
+  if(!$('orden').value){ mostrarMensaje(msg, 'error', 'Primero busque la boleta de entrega.'); return; }
+  try{
+    const r = await api('reclamo/', { method: 'POST', body: {
+      cliente_id: $('cliente').value,
+      boleta_ent_id: $('boleta').value,
+      orden_id: $('orden').value,
+      tipo_prenda_id: $('prenda').value,
+      tipo_reclamo: $('tipo').value,
+      cantidad: $('cantidad').value,
+      descripcion: $('descripcion').value.trim(),
+      evidencia: $('evidencia').value.trim()
+    }});
+    mostrarMensaje(msg, 'ok', r.message);
+    limpiar();
+    cargarReclamos();
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+};
+
+// abre el panel para resolver y carga las facturas Emitidas de ese cliente
+async function abrirResolver(id){
+  reclamoActual = reclamos.find(x => x.reclamo_id == id);
+  if(!reclamoActual) return;
+  $('tituloResolver').textContent = 'Resolver reclamo #' + id + ': ' + reclamoActual.cliente + ' · ' + reclamoActual.tipo_reclamo + ' · ' + reclamoActual.cantidad + ' ' + reclamoActual.prenda;
+  $('resolucion').value = '';
+  $('compensacion').value = '0';
+  $('factura').innerHTML = '<option value="">No descontar todavía (se descuenta al generar la factura del mes)</option>';
+  try{
+    const r = await api('factura/');
+    const emitidas = r.data.filter(f => f.cliente_id == reclamoActual.cliente_id && f.estado === 'Emitida');
+    $('factura').innerHTML += emitidas.map(f => `<option value="${f.factura_id}">Factura #${f.factura_id} (${f.periodo_mes}/${f.periodo_anio})</option>`).join('');
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+  $('cajaResolver').classList.remove('oculto');
+  $('cajaResolver').scrollIntoView({ behavior: 'smooth' });
+}
+$('btnCerrarResolver').onclick = () => $('cajaResolver').classList.add('oculto');
+
+// PUT reclamo/ -> cerrar el reclamo con su resolucion y compensacion
+$('btnResolver').onclick = async () => {
+  const x = reclamoActual;
+  try{
+    const r = await api('reclamo/', { method: 'PUT', body: {
+      reclamo_id: x.reclamo_id,
+      tipo_reclamo: x.tipo_reclamo,
+      cantidad: x.cantidad,
+      descripcion: x.descripcion,
+      evidencia: x.evidencia,
+      estado: 'Cerrado',
+      resolucion: $('resolucion').value.trim(),
+      monto_compensacion: $('compensacion').value,
+      factura_id: $('factura').value || null
+    }});
+    mostrarMensaje(msg, 'ok', r.message);
+    $('cajaResolver').classList.add('oculto');
+    cargarReclamos();
+  }catch(e){ mostrarMensaje(msg, 'error', e.message); }
+};
+
+// GET cliente/ responde solo {"data": [...]} (forma del manual, sin "status"),
+// por eso aqui no usamos api(): la funcion api() exige status OK
+async function listarClientes(){
+  const resp = await fetch(API + 'cliente/', { headers: { 'Authorization': 'Bearer ' + Sesion.token } });
+  const json = await resp.json();
+  if(!resp.ok || !Array.isArray(json.data)) throw new Error(json.message || 'No se pudieron cargar los clientes');
+  return json.data;
+}
+
+iniciar();
+</script>
+</body>
+</html>

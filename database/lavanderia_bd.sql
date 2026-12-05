@@ -428,6 +428,10 @@ CREATE TABLE reclamos (
 --   admin / Admin123 (o admin@correo.com)   conductor1 / Conductor123
 --   supervisor1 / Supervisor123             hotel_demo / Hotel123 (cliente 1)
 --   planta1 / Planta123                     facturacion1 / Factura123
+--   plaza_colonial / Plaza123 (cliente 2)
+--
+-- Octubre 2026 es un mes completo de historial (recoleccion, lotes, entregas,
+-- reclamos y facturas) para que el portal del cliente y los KPIs tengan datos.
 -- =====================================================================
 
 INSERT INTO roles (rol_id, nombre, descripcion) VALUES
@@ -450,7 +454,8 @@ INSERT INTO usuarios (usuario_id, rol_id, cliente_id, nombre_usuario, nombre_com
 (3, 4, NULL, 'supervisor1',  'Supervisor Lavandería', 'supervisor1@lavanderia.hn',   '$2y$10$JM9qbjy3o4AO9mq3kmQOTu4R4OhACiUtMNqxGcJHmPmLnScc.0Kw6', '2026-11-01 08:00:00'),
 (4, 6, 1,    'hotel_demo',   'Carlos Mendoza',        'contacto@hoteldemo.com',      '$2y$10$z5qJK06oxO08Dmafa82X1eupvjC.vyK3z.e5jTe7yDDAzlITevZBS', '2026-11-01 08:00:00'),
 (5, 3, NULL, 'planta1',      'Personal de Planta',    'planta1@lavanderia.hn',       '$2y$10$OyZy3bRX5jQGSOjqnN1YsegivBD/exSf7gnOWsLWbhuksJK5QK7IS', '2026-11-01 08:00:00'),
-(6, 5, NULL, 'facturacion1', 'Personal Facturación',  'facturacion1@lavanderia.hn',  '$2y$10$4b4gBP.h0s7XNKHKvEpeDuR.8SkptQkqeCWObfyvDpYq7miOgj5QO', '2026-11-01 08:00:00');
+(6, 5, NULL, 'facturacion1', 'Personal Facturación',  'facturacion1@lavanderia.hn',  '$2y$10$4b4gBP.h0s7XNKHKvEpeDuR.8SkptQkqeCWObfyvDpYq7miOgj5QO', '2026-11-01 08:00:00'),
+(7, 6, 2,    'plaza_colonial', 'Laura Pineda',        'compras@plazacolonial.hn',    '$2y$10$ywL7okg1vuATpW3un2Dr2OG/HLeTisygeEE5MVpI9vwzmgUVKoLSq', '2026-11-01 08:00:00');
 
 INSERT INTO tipos_prenda (tipo_prenda_id, nombre, peso_promedio_kg, tratamiento) VALUES
 (1, 'Sábana',   0.700, 'Lavado a 60°C con blanqueador'),
@@ -478,7 +483,10 @@ INSERT INTO conductores (conductor_id, usuario_id, licencia, telefono) VALUES
 INSERT INTO rutas (ruta_id, nombre_ruta, fecha, hora_inicio, hora_fin, zona, vehiculo_id, conductor_id, estado) VALUES
 (1, 'RUTA-CENTRO-01',  '2026-11-02', '06:00:00', '10:00:00', 'Centro', 1, 1, 'Finalizada'),
 (2, 'RUTA-CENTRO-02',  '2026-11-04', '09:00:00', '12:00:00', 'Centro', 1, 1, 'Finalizada'),
-(3, 'RUTA-CENTRO-HOY', CURDATE(),    '06:00:00', '12:00:00', 'Centro', 1, 1, 'Planificada');
+(3, 'RUTA-CENTRO-HOY', CURDATE(),    '06:00:00', '12:00:00', 'Centro', 1, 1, 'Planificada'),
+-- Octubre: ruta 4 recoleccion, ruta 5 entrega
+(4, 'RUTA-CENTRO-OCT1', '2026-10-05', '06:00:00', '10:00:00', 'Centro', 1, 1, 'Finalizada'),
+(5, 'RUTA-CENTRO-OCT2', '2026-10-07', '08:00:00', '12:00:00', 'Centro', 1, 1, 'Finalizada');
 
 -- Parada 3: recolección pendiente de hoy (Módulo 2). Parada 4: entrega pendiente de la orden 2 (Módulo 4)
 -- Las paradas de entrega se guardan sin orden_id y se les pone despues de crear las ordenes (abajo)
@@ -486,17 +494,25 @@ INSERT INTO paradas_ruta (parada_id, ruta_id, cliente_id, orden_id, orden_visita
 (1, 1, 1, NULL, 1, 'Recolección', '07:00:00', '07:20:00', 'Recolectada'),
 (2, 2, 1, NULL, 1, 'Entrega',     '10:00:00', '10:30:00', 'Completada'),
 (3, 3, 1, NULL, 1, 'Recolección', '08:30:00', NULL,       'Pendiente'),
-(4, 3, 1, NULL, 2, 'Entrega',     '10:00:00', NULL,       'Pendiente');
+(4, 3, 1, NULL, 2, 'Entrega',     '10:00:00', NULL,       'Pendiente'),
+(5, 4, 1, NULL, 1, 'Recolección', '07:00:00', '07:10:00', 'Recolectada'),
+(6, 4, 2, NULL, 2, 'Recolección', '08:00:00', '08:15:00', 'Recolectada'),
+(7, 5, 1, NULL, 1, 'Entrega',     '09:00:00', '09:20:00', 'Completada'),
+(8, 5, 2, NULL, 2, 'Entrega',     '10:00:00', '10:05:00', 'Completada');
 
 INSERT INTO boletas_recoleccion (boleta_rec_id, cliente_id, parada_id, conductor_id, fecha_hora, peso_total_kg, total_piezas, fecha_firma, nombre_firmante, estado) VALUES
 (1, 1, 1,    1, '2026-11-02 07:20:00', 74.00, 120, '2026-11-02 07:25:00', 'Carlos Mendoza', 'Firmada'),
 (2, 1, NULL, 1, '2026-11-20 07:15:00', 52.50,  75, '2026-11-20 07:20:00', 'Carlos Mendoza', 'Firmada'),
-(3, 1, NULL, 1, '2026-11-28 07:10:00', 20.00,  40, '2026-11-28 07:15:00', 'Carlos Mendoza', 'Firmada');
+(3, 1, NULL, 1, '2026-11-28 07:10:00', 20.00,  40, '2026-11-28 07:15:00', 'Carlos Mendoza', 'Firmada'),
+(4, 1, 5,    1, '2026-10-05 07:10:00', 124.00, 200, '2026-10-05 07:15:00', 'Carlos Mendoza', 'Firmada'),
+(5, 2, 6,    1, '2026-10-05 08:15:00', 52.00,  100, '2026-10-05 08:20:00', 'Laura Pineda',   'Firmada');
 
 INSERT INTO detalle_recoleccion (boleta_rec_id, tipo_prenda_id, cantidad, peso_kg) VALUES
 (1, 1, 70, 49.00), (1, 2, 50, 25.00),
 (2, 1, 45, 31.50), (2, 3, 30, 21.00),
-(3, 2, 40, 20.00);
+(3, 2, 40, 20.00),
+(4, 1, 120, 84.00), (4, 2, 80, 40.00),
+(5, 3, 60, 36.00),  (5, 4, 40, 16.00);
 
 -- Orden 1: ya entregada (la usan las pruebas del Módulo 5)
 -- Orden 2: Terminada, lista para entregar en la parada 4 (Módulo 4)
@@ -504,11 +520,16 @@ INSERT INTO detalle_recoleccion (boleta_rec_id, tipo_prenda_id, cantidad, peso_k
 INSERT INTO ordenes_trabajo (orden_id, boleta_rec_id, fecha_creacion, fecha_compromiso, prioridad, estado) VALUES
 (1, 1, '2026-11-02 08:00:00', '2026-11-04', 'Normal', 'Entregada'),
 (2, 2, '2026-11-20 08:00:00', '2026-11-21', 'Normal', 'Terminada'),
-(3, 3, '2026-11-28 08:00:00', '2026-11-29', 'Normal', 'Pendiente');
+(3, 3, '2026-11-28 08:00:00', '2026-11-29', 'Normal', 'Pendiente'),
+-- Octubre: ya entregadas
+(4, 4, '2026-10-05 08:00:00', '2026-10-07', 'Normal',  'Entregada'),
+(5, 5, '2026-10-05 09:00:00', '2026-10-06', 'Urgente', 'Entregada');
 
 -- Ahora si le ponemos la orden a las paradas de entrega
 UPDATE paradas_ruta SET orden_id = 1 WHERE parada_id = 2;
 UPDATE paradas_ruta SET orden_id = 2 WHERE parada_id = 4;
+UPDATE paradas_ruta SET orden_id = 4 WHERE parada_id = 7;
+UPDATE paradas_ruta SET orden_id = 5 WHERE parada_id = 8;
 
 INSERT INTO maquinas (maquina_id, codigo_maquina, nombre, capacidad_kg, estado) VALUES
 (1, 'MAQ-01', 'Lavadora Industrial 1', 50.00, 'en_uso');
@@ -516,8 +537,15 @@ INSERT INTO maquinas (maquina_id, codigo_maquina, nombre, capacidad_kg, estado) 
 INSERT INTO lotes_lavado (lote_id, codigo_lote, maquina_id, estado, fecha_inicio) VALUES
 (1, 'LOTE-001', 1, 'en_proceso', '2026-11-22 18:24:49');
 
+-- Octubre: lote 2 (cliente 1, 6 horas) y lote 3 (cliente 2, 3 horas), ya terminados
+INSERT INTO lotes_lavado (lote_id, codigo_lote, maquina_id, estado, consumo_agua_litros, consumo_energia_kwh, costo_insumos, costo_total, fecha_inicio, fecha_fin) VALUES
+(2, 'LOTE-OCT-01', 1, 'terminado', 1200.00, 110.00, 380.00, 467.50, '2026-10-05 10:00:00', '2026-10-05 16:00:00'),
+(3, 'LOTE-OCT-02', 1, 'terminado',  560.00,  50.00, 160.00, 200.50, '2026-10-05 16:30:00', '2026-10-05 19:30:00');
+
 INSERT INTO detalle_lote_ordenes (lote_id, orden_id, peso_kg, fecha_asignacion) VALUES
-(1, 2, 18.50, '2026-11-24 17:21:14');
+(1, 2, 18.50, '2026-11-24 17:21:14'),
+(2, 4, 124.00, '2026-10-05 10:00:00'),
+(3, 5, 52.00,  '2026-10-05 16:30:00');
 
 INSERT INTO etapas_produccion (lote_id, nombre_etapa, estado, es_reproceso, motivo_reproceso, fecha_registro) VALUES
 (1, 'Secado, doblado y empaque', 'completada', 0, NULL,                                 '2026-11-23 19:06:15'),
@@ -525,14 +553,51 @@ INSERT INTO etapas_produccion (lote_id, nombre_etapa, estado, es_reproceso, moti
 (1, 'Clasificación y pesaje',    'completada', 0, NULL,                                 '2026-11-24 17:03:10'),
 (1, 'Lavado industrial',         'en_proceso', 0, NULL,                                 '2026-11-24 17:03:43'),
 (1, 'Control de calidad',        'reproceso',  1, 'Manchas persistentes en mantelería', '2026-11-24 17:04:04'),
-(1, 'Planchado y empaque final', 'pendiente',  0, NULL,                                 '2026-11-24 17:04:17');
+(1, 'Planchado y empaque final', 'pendiente',  0, NULL,                                 '2026-11-24 17:04:17'),
+-- Octubre: el lote 2 tuvo un reproceso, el lote 3 no
+(2, 'Clasificación y pesaje',    'completada', 0, NULL,                                 '2026-10-05 10:00:00'),
+(2, 'Lavado industrial',         'completada', 0, NULL,                                 '2026-10-05 11:00:00'),
+(2, 'Control de calidad',        'completada', 1, 'Sábanas con manchas, se lavaron otra vez', '2026-10-05 13:00:00'),
+(2, 'Secado, doblado y empaque', 'completada', 0, NULL,                                 '2026-10-05 15:00:00'),
+(3, 'Clasificación y pesaje',    'completada', 0, NULL,                                 '2026-10-05 16:30:00'),
+(3, 'Lavado industrial',         'completada', 0, NULL,                                 '2026-10-05 17:00:00'),
+(3, 'Control de calidad',        'completada', 0, NULL,                                 '2026-10-05 18:30:00'),
+(3, 'Secado, doblado y empaque', 'completada', 0, NULL,                                 '2026-10-05 19:00:00');
 
 -- Boleta de entrega 1 de la orden 1 (la usan las pruebas de reclamos y detalle de factura)
 INSERT INTO boletas_entrega (boleta_ent_id, orden_id, parada_id, conductor_id, fecha_hora, total_piezas, estado) VALUES
-(1, 1, 2, 1, '2026-11-04 10:30:00', 120, 'Firmada');
+(1, 1, 2, 1, '2026-11-04 10:30:00', 120, 'Firmada'),
+(2, 4, 7, 1, '2026-10-07 09:20:00', 200, 'Firmada'),
+(3, 5, 8, 1, '2026-10-07 10:05:00',  98, 'Firmada');
 
 INSERT INTO detalle_entrega (boleta_ent_id, tipo_prenda_id, cantidad) VALUES
-(1, 1, 70), (1, 2, 50);
+(1, 1, 70), (1, 2, 50),
+(2, 1, 120), (2, 2, 80),
+(3, 3, 58),  (3, 4, 40);
+
+-- Conciliacion de octubre (los 2 manteles que faltaron salen como Diferencia)
+INSERT INTO conciliaciones (orden_id, tipo_prenda_id, cant_recibida, cant_entregada, diferencia, fecha, estado) VALUES
+(4, 1, 120, 120, 0, '2026-10-07 18:00:00', 'Conciliado'),
+(4, 2,  80,  80, 0, '2026-10-07 18:00:00', 'Conciliado'),
+(5, 3,  60,  58, 2, '2026-10-07 18:00:00', 'Diferencia'),
+(5, 4,  40,  40, 0, '2026-10-07 18:00:00', 'Conciliado');
+
+-- Facturas de octubre (totales ya calculados: impuesto = 15% de subtotal - descuento)
+-- Factura 1: cliente 1, por kg, Pagada. Factura 2: cliente 2, por pieza, Emitida, con descuento de L 60 por el reclamo
+INSERT INTO facturas (factura_id, cliente_id, contrato_id, periodo_mes, periodo_anio, subtotal, descuento_reclamos, impuesto, total, fecha_emision, fecha_vencimiento, estado) VALUES
+(1, 1, 1, 10, 2026, 4340.00,  0.00, 651.00, 4991.00, '2026-11-01', '2026-12-01', 'Pagada'),
+(2, 2, 2, 10, 2026, 1416.00, 60.00, 203.40, 1559.40, '2026-11-01', '2026-11-16', 'Emitida');
+
+INSERT INTO detalle_factura (factura_id, boleta_ent_id, tipo_prenda_id, cantidad, peso_kg, tarifa_aplicada, monto) VALUES
+(1, 2, 1, 120, 84.00, 35.00, 2940.00),
+(1, 2, 2,  80, 40.00, 35.00, 1400.00),
+(2, 3, 3,  58, 34.80, 12.00,  696.00),
+(2, 3, 4,  40, 16.00, 18.00,  720.00);
+
+-- Reclamos de octubre (cerrados). El 2 se aplico como descuento en la factura 2
+INSERT INTO reclamos (reclamo_id, cliente_id, boleta_ent_id, orden_id, tipo_prenda_id, tipo_reclamo, cantidad, descripcion, evidencia, fecha_registro, resolucion, fecha_resolucion, monto_compensacion, factura_id, estado) VALUES
+(1, 1, 2, 4, 1, 'Manchada', 1, 'Una sábana llegó con una mancha amarilla', 'Sin evidencia', '2026-10-08 09:00:00', 'Se volvió a lavar sin costo', '2026-10-09 10:00:00', 0.00, NULL, 'Cerrado'),
+(2, 2, 3, 5, 3, 'Perdida',  2, 'Faltaron 2 manteles en la entrega', 'Foto de la boleta de entrega', '2026-10-08 11:00:00', 'Se descuentan los 2 manteles en la factura de octubre', '2026-10-10 15:00:00', 60.00, 2, 'Cerrado');
 
 -- =====================================================================
 -- PARTE 3: PROCEDIMIENTOS ALMACENADOS
@@ -2340,6 +2405,279 @@ BEGIN
     UPDATE detalle_factura SET activo = 0 WHERE detalle_fac_id = p_detalle_fac_id AND activo = 1;
 
     CALL sp_recalcular_factura(v_factura_id);
+END$$
+DELIMITER ;
+
+-- ---------------------------------------------------------------------
+-- MÓDULO 5: Portal del cliente (CU17, pantalla P13)
+-- El cliente_id siempre viene del token, nunca del navegador
+-- ---------------------------------------------------------------------
+
+-- Facturas del cliente en un periodo (sin las anuladas).
+-- Una factura entra si el mes facturado cae dentro de las fechas elegidas
+DROP PROCEDURE IF EXISTS sp_portal_facturas;
+DELIMITER $$
+CREATE PROCEDURE sp_portal_facturas(IN p_cliente_id INT, IN p_fecha_inicio DATE, IN p_fecha_fin DATE)
+BEGIN
+    SELECT f.factura_id, f.periodo_mes, f.periodo_anio, f.fecha_emision, f.fecha_vencimiento,
+           f.subtotal, f.descuento_reclamos, f.impuesto, f.total, f.estado
+    FROM facturas f
+    WHERE f.cliente_id = p_cliente_id
+      AND f.estado <> 'Anulada'
+      AND DATE(CONCAT(f.periodo_anio, '-', LPAD(f.periodo_mes, 2, '0'), '-01'))
+          BETWEEN DATE_FORMAT(p_fecha_inicio, '%Y-%m-01') AND p_fecha_fin
+    ORDER BY f.periodo_anio DESC, f.periodo_mes DESC;
+END$$
+DELIMITER ;
+
+-- Encabezado de una factura, solo si es de ese cliente
+DROP PROCEDURE IF EXISTS sp_portal_factura;
+DELIMITER $$
+CREATE PROCEDURE sp_portal_factura(IN p_cliente_id INT, IN p_factura_id INT)
+BEGIN
+    SELECT f.factura_id, f.periodo_mes, f.periodo_anio, f.fecha_emision, f.fecha_vencimiento,
+           f.subtotal, f.descuento_reclamos, f.impuesto, f.total, f.estado,
+           c.nombre AS cliente, c.rtn, ct.tipo_tarifa
+    FROM facturas f
+    INNER JOIN clientes c   ON c.cliente_id = f.cliente_id
+    INNER JOIN contratos ct ON ct.contrato_id = f.contrato_id
+    WHERE f.factura_id = p_factura_id AND f.cliente_id = p_cliente_id AND f.estado <> 'Anulada';
+END$$
+DELIMITER ;
+
+-- Detalle de servicios de una factura (lineas activas)
+DROP PROCEDURE IF EXISTS sp_portal_detalle_factura;
+DELIMITER $$
+CREATE PROCEDURE sp_portal_detalle_factura(IN p_factura_id INT)
+BEGIN
+    SELECT d.detalle_fac_id, d.boleta_ent_id, DATE(be.fecha_hora) AS fecha_entrega,
+           tp.nombre AS prenda, d.cantidad, d.peso_kg, d.tarifa_aplicada, d.monto
+    FROM detalle_factura d
+    INNER JOIN tipos_prenda tp    ON tp.tipo_prenda_id = d.tipo_prenda_id
+    INNER JOIN boletas_entrega be ON be.boleta_ent_id = d.boleta_ent_id
+    WHERE d.factura_id = p_factura_id AND d.activo = 1
+    ORDER BY d.detalle_fac_id;
+END$$
+DELIMITER ;
+
+-- Reclamos que se descontaron en una factura
+DROP PROCEDURE IF EXISTS sp_portal_reclamos_factura;
+DELIMITER $$
+CREATE PROCEDURE sp_portal_reclamos_factura(IN p_factura_id INT)
+BEGIN
+    SELECT r.reclamo_id, r.tipo_reclamo, tp.nombre AS prenda, r.cantidad, r.monto_compensacion
+    FROM reclamos r
+    INNER JOIN tipos_prenda tp ON tp.tipo_prenda_id = r.tipo_prenda_id
+    WHERE r.factura_id = p_factura_id AND r.estado <> 'Anulado'
+    ORDER BY r.reclamo_id;
+END$$
+DELIMITER ;
+
+-- ---------------------------------------------------------------------
+-- MÓDULO 5: Dashboard de KPIs (CU18, pantalla P12)
+-- Todo sale de las tablas que ya existen. p_cliente_id NULL = todos los clientes
+-- ---------------------------------------------------------------------
+
+-- Tarjetas: productividad y consumos por kg de los lotes TERMINADOS del periodo
+-- productividad = kg lavados / horas que duraron los lotes (no guardamos horas por persona)
+-- agua, energia y quimicos = lo que se gasto en los lotes / kg lavados
+-- Si se elige un cliente, solo cuentan los lotes donde se lavo ropa de ese cliente
+DROP PROCEDURE IF EXISTS sp_kpi_tarjetas;
+DELIMITER $$
+CREATE PROCEDURE sp_kpi_tarjetas(IN p_cliente_id INT, IN p_fecha_inicio DATE, IN p_fecha_fin DATE)
+BEGIN
+    SELECT COUNT(*) AS lotes,
+           COALESCE(SUM(x.kg), 0) AS kg_lavados,
+           ROUND(COALESCE(SUM(TIMESTAMPDIFF(MINUTE, l.fecha_inicio, l.fecha_fin)) / 60, 0), 2) AS horas_lavado,
+           ROUND(COALESCE(SUM(x.kg) / NULLIF(SUM(TIMESTAMPDIFF(MINUTE, l.fecha_inicio, l.fecha_fin)) / 60, 0), 0), 2) AS productividad_kg_hora,
+           ROUND(COALESCE(SUM(l.consumo_agua_litros) / NULLIF(SUM(x.kg), 0), 0), 2) AS agua_litros_kg,
+           ROUND(COALESCE(SUM(l.consumo_energia_kwh) / NULLIF(SUM(x.kg), 0), 0), 2) AS energia_kwh_kg,
+           ROUND(COALESCE(SUM(l.costo_insumos) / NULLIF(SUM(x.kg), 0), 0), 2) AS quimicos_lempiras_kg
+    FROM lotes_lavado l
+    INNER JOIN (SELECT lote_id, SUM(peso_kg) AS kg FROM detalle_lote_ordenes GROUP BY lote_id) x ON x.lote_id = l.lote_id
+    WHERE l.estado = 'terminado' AND l.fecha_fin IS NOT NULL
+      AND DATE(l.fecha_inicio) BETWEEN p_fecha_inicio AND p_fecha_fin
+      AND (p_cliente_id IS NULL OR EXISTS (
+            SELECT 1 FROM detalle_lote_ordenes d
+            INNER JOIN ordenes_trabajo o     ON o.orden_id = d.orden_id
+            INNER JOIN boletas_recoleccion b ON b.boleta_rec_id = o.boleta_rec_id
+            WHERE d.lote_id = l.lote_id AND b.cliente_id = p_cliente_id));
+END$$
+DELIMITER ;
+
+-- Tabla comparativa: una fila por cliente activo
+-- reproceso    = % de las etapas que fueron reproceso, en los lotes donde se lavo ropa del cliente
+-- reclamos     = piezas reclamadas (sin anulados) / piezas entregadas * 1000
+-- puntualidad  = % de entregas hechas a mas tardar en la fecha de compromiso de la orden
+-- margen       = lo facturado sin ISV (subtotal - descuento) - costo de sus lotes
+--                (el costo de cada lote se reparte segun los kg de cada cliente)
+DROP PROCEDURE IF EXISTS sp_kpi_clientes;
+DELIMITER $$
+CREATE PROCEDURE sp_kpi_clientes(IN p_cliente_id INT, IN p_fecha_inicio DATE, IN p_fecha_fin DATE)
+BEGIN
+    SELECT k.cliente_id, k.cliente,
+           k.etapas, k.etapas_reproceso,
+           ROUND(COALESCE(k.etapas_reproceso / NULLIF(k.etapas, 0) * 100, 0), 2) AS tasa_reproceso,
+           k.piezas_entregadas, k.piezas_reclamadas,
+           ROUND(COALESCE(k.piezas_reclamadas / NULLIF(k.piezas_entregadas, 0) * 1000, 0), 2) AS reclamos_por_mil,
+           k.entregas, k.entregas_a_tiempo,
+           ROUND(COALESCE(k.entregas_a_tiempo / NULLIF(k.entregas, 0) * 100, 0), 2) AS puntualidad,
+           ROUND(k.ingresos, 2) AS ingresos, ROUND(k.costo, 2) AS costo,
+           ROUND(k.ingresos - k.costo, 2) AS margen,
+           ROUND(COALESCE((k.ingresos - k.costo) / NULLIF(k.ingresos, 0) * 100, 0), 2) AS margen_porcentaje
+    FROM (
+        SELECT c.cliente_id, c.nombre AS cliente,
+               -- etapas de los lotes del periodo donde estuvo ropa del cliente
+               (SELECT COUNT(*) FROM etapas_produccion e
+                WHERE e.activo = 1 AND e.lote_id IN (SELECT d.lote_id FROM detalle_lote_ordenes d
+                      INNER JOIN ordenes_trabajo o     ON o.orden_id = d.orden_id
+                      INNER JOIN boletas_recoleccion b ON b.boleta_rec_id = o.boleta_rec_id
+                      INNER JOIN lotes_lavado l        ON l.lote_id = d.lote_id
+                      WHERE b.cliente_id = c.cliente_id AND DATE(l.fecha_inicio) BETWEEN p_fecha_inicio AND p_fecha_fin)) AS etapas,
+               (SELECT COALESCE(SUM(e.es_reproceso), 0) FROM etapas_produccion e
+                WHERE e.activo = 1 AND e.lote_id IN (SELECT d.lote_id FROM detalle_lote_ordenes d
+                      INNER JOIN ordenes_trabajo o     ON o.orden_id = d.orden_id
+                      INNER JOIN boletas_recoleccion b ON b.boleta_rec_id = o.boleta_rec_id
+                      INNER JOIN lotes_lavado l        ON l.lote_id = d.lote_id
+                      WHERE b.cliente_id = c.cliente_id AND DATE(l.fecha_inicio) BETWEEN p_fecha_inicio AND p_fecha_fin)) AS etapas_reproceso,
+               -- piezas entregadas en el periodo (boletas firmadas)
+               (SELECT COALESCE(SUM(be.total_piezas), 0) FROM boletas_entrega be
+                INNER JOIN paradas_ruta p ON p.parada_id = be.parada_id
+                WHERE p.cliente_id = c.cliente_id AND be.estado = 'Firmada'
+                  AND DATE(be.fecha_hora) BETWEEN p_fecha_inicio AND p_fecha_fin) AS piezas_entregadas,
+               -- piezas reclamadas en el periodo
+               (SELECT COALESCE(SUM(r.cantidad), 0) FROM reclamos r
+                WHERE r.cliente_id = c.cliente_id AND r.estado <> 'Anulado'
+                  AND DATE(r.fecha_registro) BETWEEN p_fecha_inicio AND p_fecha_fin) AS piezas_reclamadas,
+               -- entregas del periodo y cuantas llegaron a tiempo
+               (SELECT COUNT(*) FROM boletas_entrega be
+                INNER JOIN paradas_ruta p ON p.parada_id = be.parada_id
+                WHERE p.cliente_id = c.cliente_id AND be.estado = 'Firmada'
+                  AND DATE(be.fecha_hora) BETWEEN p_fecha_inicio AND p_fecha_fin) AS entregas,
+               (SELECT COUNT(*) FROM boletas_entrega be
+                INNER JOIN paradas_ruta p    ON p.parada_id = be.parada_id
+                INNER JOIN ordenes_trabajo o ON o.orden_id = be.orden_id
+                WHERE p.cliente_id = c.cliente_id AND be.estado = 'Firmada'
+                  AND DATE(be.fecha_hora) BETWEEN p_fecha_inicio AND p_fecha_fin
+                  AND DATE(be.fecha_hora) <= o.fecha_compromiso) AS entregas_a_tiempo,
+               -- facturado sin ISV de los meses del periodo (sin anuladas)
+               (SELECT COALESCE(SUM(f.subtotal - f.descuento_reclamos), 0) FROM facturas f
+                WHERE f.cliente_id = c.cliente_id AND f.estado <> 'Anulada'
+                  AND DATE(CONCAT(f.periodo_anio, '-', LPAD(f.periodo_mes, 2, '0'), '-01'))
+                      BETWEEN DATE_FORMAT(p_fecha_inicio, '%Y-%m-01') AND p_fecha_fin) AS ingresos,
+               -- costo de sus lotes terminados: costo del lote * (kg del cliente / kg del lote)
+               (SELECT COALESCE(SUM(l.costo_total * d.peso_kg / x.kg), 0) FROM detalle_lote_ordenes d
+                INNER JOIN lotes_lavado l        ON l.lote_id = d.lote_id
+                INNER JOIN (SELECT lote_id, SUM(peso_kg) AS kg FROM detalle_lote_ordenes GROUP BY lote_id) x ON x.lote_id = d.lote_id
+                INNER JOIN ordenes_trabajo o     ON o.orden_id = d.orden_id
+                INNER JOIN boletas_recoleccion b ON b.boleta_rec_id = o.boleta_rec_id
+                WHERE b.cliente_id = c.cliente_id AND l.estado = 'terminado'
+                  AND DATE(l.fecha_inicio) BETWEEN p_fecha_inicio AND p_fecha_fin) AS costo
+        FROM clientes c
+        WHERE c.activo = 1 AND (p_cliente_id IS NULL OR c.cliente_id = p_cliente_id)
+    ) k
+    ORDER BY k.cliente_id;
+END$$
+DELIMITER ;
+
+-- ---------------------------------------------------------------------
+-- MÓDULO 5: Facturación mensual automática (CU16, pantalla P11)
+-- ---------------------------------------------------------------------
+
+-- Revisa lo que hay para facturar a un cliente en un mes:
+-- entregas firmadas sin facturar, entregas sin conciliar, si ya tiene factura,
+-- reclamos cerrados con compensacion que falta descontar y su contrato activo
+DROP PROCEDURE IF EXISTS sp_facturacion_pendientes;
+DELIMITER $$
+CREATE PROCEDURE sp_facturacion_pendientes(IN p_cliente_id INT, IN p_mes INT, IN p_anio INT)
+BEGIN
+    SELECT
+        (SELECT COUNT(*) FROM boletas_entrega be
+         INNER JOIN paradas_ruta p ON p.parada_id = be.parada_id
+         WHERE p.cliente_id = p_cliente_id AND be.estado = 'Firmada'
+           AND YEAR(be.fecha_hora) = p_anio AND MONTH(be.fecha_hora) = p_mes
+           AND NOT EXISTS (SELECT 1 FROM detalle_factura d
+                           INNER JOIN facturas f ON f.factura_id = d.factura_id
+                           WHERE d.boleta_ent_id = be.boleta_ent_id AND d.activo = 1 AND f.estado <> 'Anulada')) AS entregas_por_facturar,
+        (SELECT COUNT(*) FROM boletas_entrega be
+         INNER JOIN paradas_ruta p ON p.parada_id = be.parada_id
+         WHERE p.cliente_id = p_cliente_id AND be.estado = 'Firmada'
+           AND YEAR(be.fecha_hora) = p_anio AND MONTH(be.fecha_hora) = p_mes
+           AND NOT EXISTS (SELECT 1 FROM conciliaciones c WHERE c.orden_id = be.orden_id)) AS conciliaciones_pendientes,
+        (SELECT MAX(f.factura_id) FROM facturas f
+         WHERE f.cliente_id = p_cliente_id AND f.periodo_mes = p_mes AND f.periodo_anio = p_anio
+           AND f.estado <> 'Anulada') AS factura_existente,
+        (SELECT COUNT(*) FROM reclamos r
+         WHERE r.cliente_id = p_cliente_id AND r.estado = 'Cerrado'
+           AND r.monto_compensacion > 0 AND r.factura_id IS NULL) AS reclamos_por_descontar,
+        (SELECT MAX(ct.contrato_id) FROM contratos ct
+         WHERE ct.cliente_id = p_cliente_id AND ct.activo = 1 AND ct.estado = 'Activo') AS contrato_id;
+END$$
+DELIMITER ;
+
+-- Genera la factura del mes con su detalle automatico:
+-- una linea por cada prenda de cada entrega firmada del mes que todavia no se ha facturado.
+-- tarifa = la de tarifas_prenda del contrato (si no hay, la tarifa_base del contrato)
+-- peso   = el peso recolectado de esa prenda, proporcional a las piezas entregadas
+-- monto  = Por pieza: cantidad * tarifa | Por kilogramo: peso * tarifa
+-- Despues aplica los reclamos cerrados con compensacion y recalcula los totales
+DROP PROCEDURE IF EXISTS sp_generar_factura;
+DELIMITER $$
+CREATE PROCEDURE sp_generar_factura(
+    IN p_cliente_id    INT,
+    IN p_contrato_id   INT,
+    IN p_mes           INT,
+    IN p_anio          INT,
+    IN p_fecha_emision DATE
+)
+BEGIN
+    DECLARE v_factura_id INT;
+    DECLARE v_tipo VARCHAR(15);
+    DECLARE v_base DECIMAL(10,2);
+    DECLARE v_dias INT;
+
+    SELECT tipo_tarifa, tarifa_base, dias_credito INTO v_tipo, v_base, v_dias
+    FROM contratos WHERE contrato_id = p_contrato_id;
+
+    -- boletas del mes que todavia no estan en otra factura (se guardan aparte antes de insertar)
+    DROP TEMPORARY TABLE IF EXISTS tmp_boletas_facturar;
+    CREATE TEMPORARY TABLE tmp_boletas_facturar AS
+        SELECT be.boleta_ent_id
+        FROM boletas_entrega be
+        INNER JOIN paradas_ruta p ON p.parada_id = be.parada_id
+        WHERE p.cliente_id = p_cliente_id AND be.estado = 'Firmada'
+          AND YEAR(be.fecha_hora) = p_anio AND MONTH(be.fecha_hora) = p_mes
+          AND NOT EXISTS (SELECT 1 FROM detalle_factura d
+                          INNER JOIN facturas f ON f.factura_id = d.factura_id
+                          WHERE d.boleta_ent_id = be.boleta_ent_id AND d.activo = 1 AND f.estado <> 'Anulada');
+
+    INSERT INTO facturas (cliente_id, contrato_id, periodo_mes, periodo_anio, fecha_emision, fecha_vencimiento, estado)
+    VALUES (p_cliente_id, p_contrato_id, p_mes, p_anio, p_fecha_emision, DATE_ADD(p_fecha_emision, INTERVAL v_dias DAY), 'Emitida');
+    SET v_factura_id = LAST_INSERT_ID();
+
+    INSERT INTO detalle_factura (factura_id, boleta_ent_id, tipo_prenda_id, cantidad, peso_kg, tarifa_aplicada, monto)
+    SELECT v_factura_id, be.boleta_ent_id, de.tipo_prenda_id, de.cantidad,
+           ROUND(COALESCE(dr.peso_kg * de.cantidad / NULLIF(dr.cantidad, 0), 0), 2),
+           COALESCE(tp.precio, v_base),
+           ROUND(IF(v_tipo = 'Por pieza',
+                    de.cantidad * COALESCE(tp.precio, v_base),
+                    ROUND(COALESCE(dr.peso_kg * de.cantidad / NULLIF(dr.cantidad, 0), 0), 2) * COALESCE(tp.precio, v_base)), 2)
+    FROM boletas_entrega be
+    INNER JOIN ordenes_trabajo o  ON o.orden_id = be.orden_id
+    INNER JOIN detalle_entrega de ON de.boleta_ent_id = be.boleta_ent_id
+    LEFT JOIN detalle_recoleccion dr ON dr.boleta_rec_id = o.boleta_rec_id AND dr.tipo_prenda_id = de.tipo_prenda_id
+    LEFT JOIN tarifas_prenda tp      ON tp.contrato_id = p_contrato_id AND tp.tipo_prenda_id = de.tipo_prenda_id AND tp.activo = 1
+    WHERE be.boleta_ent_id IN (SELECT boleta_ent_id FROM tmp_boletas_facturar)
+      AND de.cantidad > 0;
+
+    DROP TEMPORARY TABLE IF EXISTS tmp_boletas_facturar;
+
+    -- reclamos cerrados con compensacion que faltaba descontar
+    UPDATE reclamos SET factura_id = v_factura_id
+    WHERE cliente_id = p_cliente_id AND estado = 'Cerrado' AND monto_compensacion > 0 AND factura_id IS NULL;
+
+    CALL sp_recalcular_factura(v_factura_id);
+    SELECT v_factura_id AS factura_id;
 END$$
 DELIMITER ;
 
